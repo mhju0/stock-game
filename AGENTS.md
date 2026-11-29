@@ -4,6 +4,9 @@ Scope is set by `MAINTENANCE.md`; features, schema, session-ownership or trading
 Evidence order: source/tests, Git, docs/DECISIONS.md, docs/ROADMAP.md, PROJECT_STATUS.md, then `.memory/` for context only.
 Explain in Korean with English technical terms. Auth, DB, ownership, session data, trading, exchange, delete/archive and migrations are high-risk: surface the risk before changing them.
 
+Execution: CLOUD-OK
+UI checks in the cloud: headless Playwright against a dev server inside the VM, or the PR preview URL; never the owner's Chrome.
+
 ## Layout
 - `backend/app/` routes, services, schemas; `backend/tests/`; `backend/Procfile`, `render.yaml`
 - `frontend/src/`, `frontend/vercel.json` (CSP); `supabase/` SQL
