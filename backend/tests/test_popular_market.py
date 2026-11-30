@@ -1,4 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from threading import Event
 
 from app.services import popular_market_service as market_service
 from app.services import stock_service
@@ -82,3 +84,45 @@ def test_ranked_us_listing_has_a_detail_fallback_when_metadata_is_down(monkeypat
     assert stock["name"] == "Company 119"
     assert stock["price"] == 99.0
     assert stock_service.get_stock_info("S0") is None
+
+
+def test_delayed_quotes_do_not_finish_the_session_refresh(monkeypatch):
+    monday = datetime(2026, 6, 29, 20, 20, tzinfo=timezone.utc)
+    delayed = quotes(monday.replace(hour=19, minute=50))
+    delayed[-1]["regularMarketTime"] = int(monday.replace(minute=0).timestamp())
+    confirmed = quotes(monday.replace(minute=1))
+    fetches = iter([delayed, confirmed])
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: next(fetches))
+
+    first = market_service.get_popular_market("US", now=monday)
+    latest = market_service.get_popular_market("US", now=monday.replace(minute=40))
+    assert first["as_of"] == monday.replace(minute=0).isoformat()
+    assert latest["as_of"] == monday.replace(minute=1).isoformat()
+    assert market_service.get_popular_market("US", now=monday.replace(minute=45)) is latest
+
+
+def test_other_requests_can_read_cached_ranking_during_refresh(monkeypatch):
+    friday = datetime(2026, 6, 26, 20, 20, tzinfo=timezone.utc)
+    monday = datetime(2026, 6, 29, 20, 20, tzinfo=timezone.utc)
+    started = Event()
+    release = Event()
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: quotes(friday))
+    cached = market_service.get_popular_market("US", now=friday)
+
+    def slow_provider(*args):
+        started.set()
+        assert release.wait(3)
+        return quotes(monday)
+
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", slow_provider)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        refresh = executor.submit(market_service.get_popular_market, "US", now=monday)
+        try:
+            assert started.wait(1)
+            reader = executor.submit(market_service.get_popular_market, "US", now=monday)
+            assert reader.result(timeout=1) is cached
+        finally:
+            release.set()
+        assert refresh.result()["as_of"] == monday.isoformat()

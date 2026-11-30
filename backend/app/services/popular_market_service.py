@@ -12,9 +12,10 @@ from app.services.stock_service import SUPPORTED_KR_EXCHANGES, SUPPORTED_US_EXCH
 
 RANKING_SIZE = 100
 REFRESH_RULES = {
-    "US": (ZoneInfo("America/New_York"), time(16, 15), "USD", SUPPORTED_US_EXCHANGES),
-    "KR": (ZoneInfo("Asia/Seoul"), time(15, 45), "KRW", SUPPORTED_KR_EXCHANGES),
+    "US": (ZoneInfo("America/New_York"), time(16, 0), "USD", SUPPORTED_US_EXCHANGES),
+    "KR": (ZoneInfo("Asia/Seoul"), time(15, 30), "KRW", SUPPORTED_KR_EXCHANGES),
 }
+CLOSING_QUOTE_THRESHOLD = 90
 
 
 @dataclass
@@ -36,10 +37,10 @@ def get_ranked_stock_name(market: str, ticker: str) -> str | None:
 
 
 def _refresh_session(market: str, now: datetime) -> date:
-    tz, refresh_time, _, _ = REFRESH_RULES[market]
+    tz, close_time, _, _ = REFRESH_RULES[market]
     local = now.astimezone(tz)
     day = local.date()
-    if local.time() < refresh_time:
+    if local < datetime.combine(day, close_time, tz) + timedelta(minutes=15):
         day -= timedelta(days=1)
     while day.weekday() >= 5:
         day -= timedelta(days=1)
@@ -50,7 +51,7 @@ def _number(value) -> float | None:
     return float(value) if type(value) in (int, float) and math.isfinite(value) else None
 
 
-def _make_snapshot(market: str, quotes: list[dict]) -> dict | None:
+def _make_snapshot(market: str, quotes: list[dict]) -> tuple[dict, list[float]] | None:
     _, _, currency, exchanges = REFRESH_RULES[market]
     candidates = []
     for quote in quotes:
@@ -84,19 +85,19 @@ def _make_snapshot(market: str, quotes: list[dict]) -> dict | None:
     candidates.sort(key=lambda candidate: (-candidate[2]["market_cap"], candidate[2]["ticker"]))
     listings = {}
     issuers = set()
-    newest = 0.0
+    timestamps = []
     for issuer, timestamp, row in candidates:
         ticker = row["ticker"]
         if ticker in listings or issuer in issuers:
             continue
         issuers.add(issuer)
         listings[ticker] = {**row, "rank": len(listings) + 1}
-        newest = max(newest, timestamp)
+        timestamps.append(timestamp)
         if len(listings) == RANKING_SIZE:
             return {
                 "stocks": list(listings.values()),
-                "as_of": datetime.fromtimestamp(newest, timezone.utc).isoformat(),
-            }
+                "as_of": datetime.fromtimestamp(max(timestamps), timezone.utc).isoformat(),
+            }, timestamps
     return None
 
 
@@ -105,19 +106,25 @@ def get_popular_market(market: str, *, now: datetime | None = None) -> dict | No
     now = now or datetime.now(timezone.utc)
     session = _refresh_session(market, now)
     ranking = _rankings[market]
-    with ranking.lock:
+    if not ranking.lock.acquire(blocking=False):
+        return ranking.snapshot
+    try:
         if ranking.session == session or (ranking.next_attempt and now < ranking.next_attempt):
             return ranking.snapshot
 
-        tz, _, _, exchanges = REFRESH_RULES[market]
+        tz, close_time, _, exchanges = REFRESH_RULES[market]
         fresh = _make_snapshot(market, fetch_market_cap_quotes(market, exchanges))
-        if fresh and (not ranking.snapshot or fresh["as_of"] >= ranking.snapshot["as_of"]):
-            ranking.snapshot = fresh
-            source_date = datetime.fromisoformat(fresh["as_of"]).astimezone(tz).date()
-            if source_date >= session:
-                ranking.session = session
-                ranking.next_attempt = None
-                return ranking.snapshot
+        if fresh:
+            snapshot, timestamps = fresh
+            if not ranking.snapshot or snapshot["as_of"] >= ranking.snapshot["as_of"]:
+                ranking.snapshot = snapshot
+                close = datetime.combine(session, close_time, tz) - timedelta(minutes=2)
+                if sum(stamp >= close.timestamp() for stamp in timestamps) >= CLOSING_QUOTE_THRESHOLD:
+                    ranking.session = session
+                    ranking.next_attempt = None
+                    return ranking.snapshot
 
         ranking.next_attempt = now + (timedelta(minutes=15) if ranking.snapshot else timedelta(seconds=60))
         return ranking.snapshot
+    finally:
+        ranking.lock.release()

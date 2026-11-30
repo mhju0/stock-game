@@ -2,8 +2,10 @@ name: Refresh popular stocks
 
 on:
   schedule:
-    - cron: '20 16 * * 1-5'
+    - cron: '20,40 16 * * 1-5'
       timezone: America/New_York
+    - cron: '10 16 * * 1-5'
+      timezone: Asia/Seoul
     - cron: '50 15 * * 1-5'
       timezone: Asia/Seoul
 
@@ -16,7 +18,7 @@ jobs:
     steps:
       - name: Refresh the market that just closed
         env:
-          MARKET: ${{ github.event.schedule == '20 16 * * 1-5' && 'US' || 'KR' }}
+          MARKET: ${{ github.event.schedule == '20,40 16 * * 1-5' && 'US' || 'KR' }}
         run: |
           curl --fail --silent --show-error --retry 2 --retry-delay 65 \
             --max-time 100 --retry-max-time 180 --output /dev/null \
