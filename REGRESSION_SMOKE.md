@@ -32,6 +32,10 @@ The frontend also has 37 unit/config tests and 7 rendered Chromium flows. Run `n
 - Prices, FX, the market discovery list, and stock search are mocked in the backend smoke for repeatability.
 - The frontend navigation check is source-level. If the implementation is rewritten while preserving behavior, update the check with the new stable pattern.
 
+## Production demo permissions
+
+Use the [demo maintenance runbook](docs/DEMO_MAINTENANCE.md) to verify public and editor access without modifying production demo data.
+
 ## Manual QA Checklist
 
 - Log in with a non-production test account.
