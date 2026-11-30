@@ -202,6 +202,7 @@ class TestMarketBatch:
         assert market_data_provider.fetch_market_closes(
             ["AAPL", "005930.KS"], previous_through=date(2026, 11, 29),
         ) == {"AAPL": (110.0, 110.0), "005930.KS": (230.0, 220.0)}
+        assert provider_fake.download_calls[-1][1]["auto_adjust"] is False
 
     def test_unfinished_latest_row_still_yields_a_real_previous_close(self, provider_fake, monkeypatch):
         # Yahoo can return the newest daily row as NaN. A two-day window then

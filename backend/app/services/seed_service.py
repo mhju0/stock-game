@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 
 from app.models import User, Holding, Transaction, GameSession, PortfolioSnapshot, Watchlist
 from app.auth import hash_password
+from app.services.game_session_service import get_current_session
 from app.services.stock_service import (
     KR_STOCK_NAMES_EN,
     US_STOCK_NAMES_EN,
@@ -42,7 +43,7 @@ DEMO_USERNAME = "demo"
 DEMO_PASSWORD = "demo1234"
 
 PRIMARY_TITLE = "Global Balanced Core"
-QUOTE_TIMEOUT_SECONDS = 20
+QUOTE_TIMEOUT_SECONDS = 5
 
 # Fallback prices (closes of 2026-11-27/28) used when a live quote is missing.
 # Only the ratios in the game specs matter for the shape of the demo; these
@@ -79,6 +80,7 @@ class Quote:
 class MarketAnchor:
     quotes: dict[str, Quote]
     exchange_rate: float
+    previous_exchange_rate: float
     live: bool
 
 
@@ -296,6 +298,7 @@ def static_anchor() -> MarketAnchor:
     return MarketAnchor(
         quotes={t: Quote(p, p) for t, p in STATIC_ANCHOR_PRICES.items()},
         exchange_rate=STATIC_EXCHANGE_RATE,
+        previous_exchange_rate=STATIC_EXCHANGE_RATE,
         live=False,
     )
 
@@ -315,7 +318,7 @@ def load_market_anchor(
     Bounded by `timeout` so a slow Yahoo can't hold up startup; any ticker
     that doesn't come back keeps its static anchor.
     """
-    from app.services.market_data_provider import fetch_market_closes, fetch_ticker_closes, get_exchange_rate
+    from app.services.market_data_provider import fetch_market_closes, fetch_ticker_closes
 
     today = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).date()
     yesterday = today - timedelta(days=1)
@@ -325,21 +328,24 @@ def load_market_anchor(
     if deadline is not None:
         quote_deadline = min(quote_deadline, deadline)
 
-    def _fetch():
-        return fetch_market_closes(tickers, previous_through=yesterday), get_exchange_rate()
+    def remaining():
+        return max(0, quote_deadline - time.monotonic())
 
     if time.monotonic() >= quote_deadline:
         logger.info("Demo seed using static prices: startup quote deadline reached")
         return fallback
 
     live_quotes = {}
+    fx = None
     pool = ThreadPoolExecutor(max_workers=4)
     try:
+        batch = pool.submit(fetch_market_closes, tickers, previous_through=yesterday)
+        exchange = pool.submit(fetch_ticker_closes, "KRW=X", previous_through=yesterday)
         try:
-            closes, rate = pool.submit(_fetch).result(timeout=max(0, quote_deadline - time.monotonic()))
+            closes = batch.result(timeout=remaining())
         except Exception as exc:
             logger.warning("Demo seed using static prices: %s", exc or "quote timeout")
-            return fallback
+            closes = {}
 
         for ticker, (current, previous) in closes.items():
             if ticker in fallback.quotes and _valid_price(current) and _valid_price(previous):
@@ -350,21 +356,25 @@ def load_market_anchor(
                 pool.submit(fetch_ticker_closes, ticker, previous_through=yesterday): ticker
                 for ticker in tickers if ticker not in live_quotes
             }
-            done, _ = wait(retries, timeout=max(0, quote_deadline - time.monotonic()))
+            done, _ = wait(retries, timeout=remaining())
             for future in done:
                 pair = future.result()
                 if pair is not None:
                     live_quotes[retries[future]] = Quote(*pair)
+        try:
+            fx = exchange.result(timeout=remaining())
+        except TimeoutError:
+            logger.warning("Demo seed using static exchange rate: quote timeout")
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
 
-    if not _valid_price(rate):
-        rate = fallback.exchange_rate
+    rate, previous_rate = fx or (fallback.exchange_rate, fallback.previous_exchange_rate)
     logger.info("Demo seed priced %d/%d tickers live", len(live_quotes), len(tickers))
     return MarketAnchor(
         quotes={**fallback.quotes, **live_quotes},
         exchange_rate=float(rate),
-        live=bool(live_quotes),
+        previous_exchange_rate=float(previous_rate),
+        live=bool(live_quotes) or fx is not None,
     )
 
 
@@ -428,7 +438,7 @@ def _build_active_game(
     spec: ActiveGameSpec,
     today: datetime,
     anchor: MarketAnchor,
-) -> GameSession:
+) -> None:
     """Replay `spec` into a session, holdings, transactions and one snapshot
     per day. Raises ValueError if the prices would overdraw either currency."""
     start = today - timedelta(days=spec.started_days_ago)
@@ -523,17 +533,18 @@ def _build_active_game(
             ))
 
         # End-of-day snapshot, after the US close.
+        snapshot_rate = anchor.previous_exchange_rate if day == last_day else rate
         holdings_value = sum(
-            qty * paths[ticker][day] * (1.0 if _is_kr(ticker) else rate)
+            qty * paths[ticker][day] * (1.0 if _is_kr(ticker) else snapshot_rate)
             for ticker, (qty, _) in positions.items()
             if qty > 0
         )
         db.add(PortfolioSnapshot(
             user_id=user.id, game_session_id=session.id,
-            total_value_krw=round(cash_krw + cash_usd * rate + holdings_value, 2),
+            total_value_krw=round(cash_krw + cash_usd * snapshot_rate + holdings_value, 2),
             total_holdings_value_krw=round(holdings_value, 2),
             cash_krw=round(cash_krw, 2), cash_usd=round(cash_usd, 2),
-            exchange_rate=rate,
+            exchange_rate=snapshot_rate,
             created_at=start + timedelta(days=day, hours=21, minutes=30),
         ))
 
@@ -552,7 +563,6 @@ def _build_active_game(
 
     session.cash_krw = round(cash_krw, 2)
     session.cash_usd = round(cash_usd, 2)
-    return session
 
 
 def _add_equity_transaction(
@@ -664,17 +674,13 @@ def _seed_closed_game(db: Session, user: User, spec: ClosedGameSpec, today: date
         ))
 
 
-def _seed_all(db: Session, user: User, today: datetime, anchor: MarketAnchor) -> GameSession:
-    primary = None
+def _seed_all(db: Session, user: User, today: datetime, anchor: MarketAnchor) -> None:
     for spec in _ACTIVE_GAMES:
-        session = _build_active_game(db, user, spec, today, anchor)
-        if spec.title == PRIMARY_TITLE:
-            primary = session
+        _build_active_game(db, user, spec, today, anchor)
     for spec in _CLOSED_GAMES:
         _seed_closed_game(db, user, spec, today)
     for ticker, market in _WATCHLIST:
         db.add(Watchlist(user_id=user.id, ticker=ticker, name=_name_for(ticker), market=market))
-    return primary
 
 
 def _rebuild(db: Session, today: datetime, anchor: MarketAnchor) -> None:
@@ -691,10 +697,12 @@ def _rebuild(db: Session, today: datetime, anchor: MarketAnchor) -> None:
     else:
         _reset_demo_rows(db, user.id)
 
-    primary = _seed_all(db, user, today, anchor)
+    _seed_all(db, user, today, anchor)
+    db.flush()
     # Legacy mirror for old routes that still read User.balance_*.
-    user.balance_krw = primary.cash_krw
-    user.balance_usd = primary.cash_usd
+    current = get_current_session(db, user, now=today)
+    user.balance_krw = current.cash_krw
+    user.balance_usd = current.cash_usd
 
 
 def seed_demo(

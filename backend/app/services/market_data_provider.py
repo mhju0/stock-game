@@ -218,7 +218,7 @@ def fetch_ticker_closes(ticker: str, *, previous_through: date) -> tuple[float, 
     """Retry a missing batch ticker against Yahoo's individual history."""
     try:
         with _yf_semaphore:
-            data = yf.Ticker(ticker).history(period="5d", timeout=3)
+            data = yf.Ticker(ticker).history(period="5d", timeout=3, auto_adjust=False)
         return _close_pair(data["Close"], previous_through)
     except Exception:
         return None
@@ -238,6 +238,7 @@ def fetch_market_closes(
                 group_by="ticker",
                 threads=4,
                 progress=False,
+                auto_adjust=previous_through is None,
             )
         if data.empty:
             return {}

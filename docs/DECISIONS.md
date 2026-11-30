@@ -980,10 +980,10 @@ demo user's rows are rewritten, as before. The seed now builds three active game
 diversified KR/US core of twelve holdings, a USD-only tech book with fast rotation, and a
 KRW-only dividend book. The three ended games are unchanged apart from dates. Each active-game
 trade is a KRW budget and a fill price stated as a ratio of the ticker's current price. At
-startup one batch quote prices the demo. Missing tickers get individual retries within the
-same 20-second quote budget, shortened if database initialization runs slowly. Daily snapshots run from each
-game's start through yesterday, pass through every fill price, use the live exchange rate, and
-value yesterday's holdings at each ticker's latest close through that date. This carries
+startup one batch quote prices the demo. An independent USD/KRW lookup and individual retries
+for missing tickers share the same five-second quote budget, shortened if database initialization
+runs slowly. Daily snapshots run from each game's start through yesterday and pass through every
+fill price. Yesterday's snapshot uses the raw equity closes and exchange rate through that date. This carries
 Friday's close through the weekend and lets the first daily change after a boot reflect price
 moves since the saved day when all held tickers have live quotes. Buys never spend more than
 the cash on hand. Any quote still missing uses a static anchor dated 2026-11-27, so a daily
@@ -992,4 +992,4 @@ fails, the static build replaces it. Tests stay offline and use the static ancho
 
 This supersedes the fixed cost bases and `SEED_RATE` of the 2026-11-12 "Demo dates follow the
 seed day" entry. The demo returns now depend on the ratios in the seed, not on how far prices
-have moved since an anchor date. A boot adds up to 20 seconds when Yahoo is slow.
+have moved since an anchor date. Quote fetching can add up to five seconds to a worker boot.

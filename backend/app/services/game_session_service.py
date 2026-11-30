@@ -81,7 +81,7 @@ def get_owned_session(
     return session
 
 
-def get_active_sessions(db: Session, current_user: User) -> list[GameSession]:
+def get_active_sessions(db: Session, current_user: User, *, now: datetime | None = None) -> list[GameSession]:
     """Return this user's active Game Sessions in newest-first order.
 
     The SQL query narrows rows to states that can resolve as active; lifecycle
@@ -105,13 +105,13 @@ def get_active_sessions(db: Session, current_user: User) -> list[GameSession]:
     return [
         session
         for session in sessions
-        if resolve_session_lifecycle_state(session) == "active"
+        if resolve_session_lifecycle_state(session, now) == "active"
     ]
 
 
-def get_current_session(db: Session, current_user: User) -> GameSession | None:
+def get_current_session(db: Session, current_user: User, *, now: datetime | None = None) -> GameSession | None:
     """Return the newest active Game Session for legacy current-session paths."""
-    sessions = get_active_sessions(db, current_user)
+    sessions = get_active_sessions(db, current_user, now=now)
     return sessions[0] if sessions else None
 
 

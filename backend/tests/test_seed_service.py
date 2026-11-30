@@ -1,11 +1,12 @@
 """Demo seed/reset: baseline shape, idempotent reset, strict user scoping."""
 
 from datetime import datetime, timedelta, timezone
+from threading import Event
 
 import pytest
 
 from app.models import User, Holding, Transaction, GameSession, PortfolioSnapshot, Watchlist
-from app.services.game_session_service import resolve_session_lifecycle_state
+from app.services.game_session_service import get_current_session, resolve_session_lifecycle_state
 from app.services import seed_service
 from app.services.seed_service import (
     seed_demo,
@@ -40,6 +41,9 @@ def test_seed_creates_session_scoped_baseline(db_session):
     session = next(session for session in sessions if session.title == PRIMARY_TITLE)
     assert session.status == "active"
     assert session.starting_balance_krw == 10_000_000.0
+    current = get_current_session(db_session, user)
+    assert current.title == "US Tech Momentum"
+    assert (user.balance_krw, user.balance_usd) == (current.cash_krw, current.cash_usd)
 
     holdings = db_session.query(Holding).filter(Holding.user_id == user.id).all()
     # Every holding is session-scoped (no legacy NULL-session rows).
@@ -332,6 +336,7 @@ def _live_anchor(scale: float = 1.0) -> MarketAnchor:
     return MarketAnchor(
         quotes={t: Quote(q.current * scale * 1.1, q.current * scale) for t, q in base.quotes.items()},
         exchange_rate=1400.0,
+        previous_exchange_rate=1360.0,
         live=True,
     )
 
@@ -364,11 +369,18 @@ def test_live_prices_anchor_cost_basis_and_chart(db_session):
         last = snaps[-1]
         assert last.cash_krw == session.cash_krw
         assert last.cash_usd == session.cash_usd
-        # Yesterday's snapshot values holdings at the previous close, so the
-        # live "daily change" equals the market move (here exactly +10%).
-        holdings_now = _live_value(db_session, session, anchor) - session.cash_krw - session.cash_usd * 1400.0
-        assert last.total_holdings_value_krw == pytest.approx(holdings_now / 1.1, rel=1e-3)
-        assert all(s.exchange_rate == 1400.0 for s in snaps)
+        # The saved day uses both the earlier close and the earlier FX rate.
+        positions = db_session.query(Holding).filter(Holding.game_session_id == session.id).all()
+        previous_holdings = sum(
+            h.quantity * anchor.quotes[h.ticker].previous * (1360.0 if h.currency == "USD" else 1.0)
+            for h in positions
+        )
+        assert last.total_holdings_value_krw == pytest.approx(previous_holdings, abs=0.01)
+        assert last.total_value_krw == pytest.approx(
+            previous_holdings + session.cash_krw + session.cash_usd * 1360.0, abs=0.01,
+        )
+        assert last.exchange_rate == 1360.0
+        assert all(s.exchange_rate == 1400.0 for s in snaps[:-1])
         assert all(s.cash_krw >= 0 and s.cash_usd >= 0 for s in snaps)
 
         # Fills are priced as a ratio of the live price.
@@ -436,14 +448,16 @@ def test_load_market_anchor_falls_back_per_ticker(monkeypatch):
     def retry(ticker, *, previous_through):
         assert previous_through == yesterday
         assert ticker != "NVDA"
+        if ticker == "KRW=X":
+            return (1450.0, 1430.0)
         return (130.0, 130.0) if ticker == "MSFT" else None
 
     monkeypatch.setattr(market_data_provider, "fetch_market_closes", batch)
     monkeypatch.setattr(market_data_provider, "fetch_ticker_closes", retry)
-    monkeypatch.setattr(market_data_provider, "get_exchange_rate", lambda: 1450.0)
     anchor = load_market_anchor(now=now)
     assert anchor.live is True
     assert anchor.exchange_rate == 1450.0
+    assert anchor.previous_exchange_rate == 1430.0
     assert anchor.quotes["NVDA"] == Quote(200.0, 190.0)
     assert anchor.quotes["MSFT"] == Quote(130.0, 130.0)
     assert anchor.quotes["AAPL"] == static_anchor().quotes["AAPL"]
@@ -457,9 +471,35 @@ def test_load_market_anchor_survives_provider_failure(monkeypatch):
         raise RuntimeError("yahoo down")
 
     monkeypatch.setattr(market_data_provider, "fetch_market_closes", boom)
+    monkeypatch.setattr(market_data_provider, "fetch_ticker_closes", lambda *args, **kwargs: None)
     anchor = load_market_anchor()
     assert anchor.live is False
     assert anchor.quotes == static_anchor().quotes
+
+
+def test_live_equity_quotes_survive_a_slow_fx_quote(monkeypatch):
+    from app.services import market_data_provider
+
+    release_fx = Event()
+
+    def ticker_history(ticker, **kwargs):
+        if ticker == "KRW=X":
+            release_fx.wait(5)
+        return None
+
+    monkeypatch.setattr(
+        market_data_provider, "fetch_market_closes",
+        lambda *args, **kwargs: {ticker: (200.0, 190.0) for ticker in seed_service.demo_tickers()},
+    )
+    monkeypatch.setattr(market_data_provider, "fetch_ticker_closes", ticker_history)
+    try:
+        anchor = load_market_anchor(timeout=0.25)
+    finally:
+        release_fx.set()
+
+    assert anchor.live
+    assert anchor.quotes["NVDA"] == Quote(200.0, 190.0)
+    assert anchor.exchange_rate == static_anchor().exchange_rate
 
 
 def test_load_market_anchor_skips_quotes_when_startup_budget_is_exhausted(monkeypatch):
