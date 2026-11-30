@@ -24,7 +24,7 @@ before changing them.
 
 ## Commands
 
-Use Python 3.11 and Node 20.19+ or 22.13+.
+Use Python 3.11 and Node 22.13+ (Node 24 in CI and Vercel).
 
 From `backend/`:
 

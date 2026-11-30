@@ -13,7 +13,7 @@ UI checks in the cloud: headless Playwright against a dev server inside the VM, 
 - `scripts/` check.sh, verify.sh, regression-smoke.sh; `docs/` DECISIONS, ROADMAP, UI_DESIGN, agents/
 
 ## Commands
-Python 3.11, Node 20.19+ or 22.13+.
+Python 3.11, Node 22.13+ (Node 24 in CI and Vercel).
 - Backend (in `backend/`): `python3.11 -m venv venv`, `venv/bin/pip install -r requirements.txt -r requirements-dev.txt`, `venv/bin/uvicorn app.main:app --reload`
 - Backend tests: `env -u JWT_SECRET_KEY DATABASE_URL=sqlite:///:memory: venv/bin/pytest`; `venv/bin/python -m compileall app tests`
 - Setup: copy `.env.example` to `.env` only if absent; set `JWT_SECRET_KEY` before starting the API.

@@ -22,7 +22,7 @@ React · Vite · TanStack Query · FastAPI · SQLAlchemy · PostgreSQL (producti
 
 ## Run locally
 
-Use Python 3.11 and Node 20.19+ or 22.13+. Start the backend and frontend in separate terminals.
+Use Python 3.11 and Node 22.13+ (Node 24 in CI and Vercel). Start the backend and frontend in separate terminals.
 
 ```bash
 cd backend
