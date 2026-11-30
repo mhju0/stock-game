@@ -980,9 +980,9 @@ demo user's rows are rewritten, as before. The seed now builds three active game
 diversified KR/US core of twelve holdings, a USD-only tech book with fast rotation, and a
 KRW-only dividend book. The three ended games are unchanged apart from dates. Each active-game
 trade is a KRW budget and a fill price stated as a ratio of the ticker's current price. At
-startup one batch quote prices the demo. An independent USD/KRW lookup and individual retries
-for missing tickers share the same five-second quote budget, shortened if database initialization
-runs slowly. Daily snapshots run from each game's start through yesterday and pass through every
+startup, independent lookups for each equity and USD/KRW share a five-second quote budget,
+shortened if database initialization runs slowly. A slow ticker leaves completed quotes usable.
+Daily snapshots run from each game's start through yesterday and pass through every
 fill price. Yesterday's snapshot uses the raw equity closes and exchange rate through that date. This carries
 Friday's close through the weekend and lets the first daily change after a boot reflect price
 moves since the saved day when all held tickers have live quotes. Buys never spend more than

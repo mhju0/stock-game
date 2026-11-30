@@ -304,22 +304,17 @@ def static_anchor() -> MarketAnchor:
     )
 
 
-def _valid_price(value) -> bool:
-    return isinstance(value, (int, float)) and math.isfinite(value) and value > 0
-
-
 def load_market_anchor(
     timeout: float = QUOTE_TIMEOUT_SECONDS,
     *,
     now: datetime | None = None,
     deadline: float | None = None,
 ) -> MarketAnchor:
-    """Fetch current/previous closes for the demo tickers in one batch.
+    """Fetch current and saved-day closes for the demo tickers and FX.
 
-    Bounded by `timeout` so a slow Yahoo can't hold up startup; any ticker
-    that doesn't come back keeps its static anchor.
+    Each lookup is independent, so one timeout leaves completed quotes usable.
     """
-    from app.services.market_data_provider import fetch_market_closes, fetch_ticker_closes
+    from app.services.market_data_provider import fetch_ticker_closes
 
     today = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).date()
     yesterday = today - timedelta(days=1)
@@ -329,46 +324,25 @@ def load_market_anchor(
     if deadline is not None:
         quote_deadline = min(quote_deadline, deadline)
 
-    def remaining():
-        return max(0, quote_deadline - time.monotonic())
-
     if time.monotonic() >= quote_deadline:
         logger.info("Demo seed using static prices: startup quote deadline reached")
         return fallback
 
-    live_quotes = {}
-    fx = None
     pool = ThreadPoolExecutor(max_workers=4)
     try:
-        batch = pool.submit(fetch_market_closes, tickers, previous_through=yesterday)
-        exchange = pool.submit(fetch_ticker_closes, "KRW=X", previous_through=yesterday)
-        try:
-            closes = batch.result(timeout=remaining())
-        except Exception as exc:
-            logger.warning("Demo seed using static prices: %s", exc or "quote timeout")
-            closes = {}
-
-        for ticker, (current, previous) in closes.items():
-            if ticker in fallback.quotes and _valid_price(current) and _valid_price(previous):
-                live_quotes[ticker] = Quote(float(current), float(previous))
-
-        if time.monotonic() < quote_deadline:
-            retries = {
-                pool.submit(fetch_ticker_closes, ticker, previous_through=yesterday): ticker
-                for ticker in tickers if ticker not in live_quotes
-            }
-            done, _ = wait(retries, timeout=remaining())
-            for future in done:
-                pair = future.result()
-                if pair is not None:
-                    live_quotes[retries[future]] = Quote(*pair)
-        try:
-            fx = exchange.result(timeout=remaining())
-        except TimeoutError:
-            logger.warning("Demo seed using static exchange rate: quote timeout")
+        requests = {
+            pool.submit(
+                fetch_ticker_closes, ticker, previous_through=yesterday, deadline=quote_deadline,
+            ): ticker
+            for ticker in ("KRW=X", *tickers)
+        }
+        done, _ = wait(requests, timeout=max(0, quote_deadline - time.monotonic()))
+        quotes = {requests[future]: future.result() for future in done}
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
 
+    fx = quotes.pop("KRW=X", None)
+    live_quotes = {ticker: Quote(*pair) for ticker, pair in quotes.items() if pair is not None}
     rate, previous_rate = fx or (fallback.exchange_rate, fallback.previous_exchange_rate)
     logger.info("Demo seed priced %d/%d tickers live", len(live_quotes), len(tickers))
     return MarketAnchor(
@@ -417,7 +391,7 @@ def _price_path(spec: ActiveGameSpec, ticker: str, quote: Quote) -> dict[int, fl
     points: dict[int, float] = {}
     for trade in spec.trades:
         if trade.ticker == ticker:
-            points[trade.day] = trade.ratio * quote.current
+            points[trade.day] = _round_price(ticker, trade.ratio * quote.current)
     points[last_day] = quote.previous
     days = sorted(points)
     phase = _ticker_phase(ticker)

@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from time import monotonic
 from types import SimpleNamespace
 
 import pandas as pd
@@ -195,23 +196,32 @@ class TestMarketBatch:
         }
 
     def test_snapshot_baseline_uses_latest_close_by_saved_day(self, provider_fake):
-        frame = batch_frame({"AAPL": [100.0, 110.0, float("nan")], "005930.KS": [200.0, 220.0, 230.0]})
-        frame.index = pd.to_datetime(["2026-11-26", "2026-11-27", "2026-11-30"])
-        provider_fake.download_result = frame
-
-        assert market_data_provider.fetch_market_closes(
-            ["AAPL", "005930.KS"], previous_through=date(2026, 11, 29),
-        ) == {"AAPL": (110.0, 110.0), "005930.KS": (230.0, 220.0)}
-        assert provider_fake.download_calls[-1][1]["auto_adjust"] is False
+        index = pd.to_datetime(["2026-11-25", "2026-11-27", "2026-11-30"])
+        provider_fake.history_by_symbol["AAPL"] = pd.DataFrame(
+            {"Close": [100.0, 110.0, float("nan")]}, index=index,
+        )
+        provider_fake.history_by_symbol["005930.KS"] = pd.DataFrame(
+            {"Close": [200.0, 220.0, 230.0]}, index=index,
+        )
+        kwargs = {"previous_through": date(2026, 11, 29), "deadline": monotonic() + 1}
+        assert market_data_provider.fetch_ticker_closes("AAPL", **kwargs) == (110.0, 110.0)
+        assert market_data_provider.fetch_ticker_closes("005930.KS", **kwargs) == (230.0, 220.0)
+        assert provider_fake.history_calls[-1][1]["auto_adjust"] is False
+        assert 0 < provider_fake.history_calls[-1][1]["timeout"] <= 1
 
     def test_snapshot_baseline_rejects_a_quote_without_a_saved_day_close(self, provider_fake):
-        frame = batch_frame({"AAPL": [float("nan"), 110.0], "005930.KS": [220.0, 230.0]})
-        frame.index = pd.to_datetime(["2026-11-27", "2026-11-30"])
-        provider_fake.download_result = frame
+        provider_fake.history_by_symbol["AAPL"] = pd.DataFrame(
+            {"Close": [110.0]}, index=pd.to_datetime(["2026-11-30"]),
+        )
+        assert market_data_provider.fetch_ticker_closes(
+            "AAPL", previous_through=date(2026, 11, 29), deadline=monotonic() + 1,
+        ) is None
 
-        assert market_data_provider.fetch_market_closes(
-            ["AAPL", "005930.KS"], previous_through=date(2026, 11, 29),
-        ) == {"005930.KS": (230.0, 220.0)}
+    def test_snapshot_quote_skips_requests_after_the_deadline(self, provider_fake):
+        assert market_data_provider.fetch_ticker_closes(
+            "AAPL", previous_through=date(2026, 11, 29), deadline=0,
+        ) is None
+        assert not provider_fake.history_calls
 
     def test_unfinished_latest_row_still_yields_a_real_previous_close(self, provider_fake, monkeypatch):
         # Yahoo can return the newest daily row as NaN. A two-day window then

@@ -216,20 +216,26 @@ def _close_pair(closes, previous_through: date | None) -> tuple[float, float] | 
     return (current, previous) if all(math.isfinite(v) and v > 0 for v in (current, previous)) else None
 
 
-def fetch_ticker_closes(ticker: str, *, previous_through: date) -> tuple[float, float] | None:
-    """Retry a missing batch ticker against Yahoo's individual history."""
+def fetch_ticker_closes(
+    ticker: str, *, previous_through: date, deadline: float,
+) -> tuple[float, float] | None:
+    """Read one ticker's raw closes within the caller's quote deadline."""
+    if not _yf_semaphore.acquire(timeout=max(0, deadline - time.monotonic())):
+        return None
     try:
-        with _yf_semaphore:
-            data = yf.Ticker(ticker).history(period="5d", timeout=3, auto_adjust=False)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return None
+        data = yf.Ticker(ticker).history(period="5d", timeout=min(3, remaining), auto_adjust=False)
         return _close_pair(data["Close"], previous_through)
     except Exception:
         return None
+    finally:
+        _yf_semaphore.release()
 
 
-def fetch_market_closes(
-    candidates: list[str], *, previous_through: date | None = None,
-) -> dict[str, tuple[float, float]]:
-    """Return latest closes and a prior close, optionally as of a calendar date."""
+def fetch_market_closes(candidates: list[str]) -> dict[str, tuple[float, float]]:
+    """Download and normalize current/previous closes for a market batch."""
     try:
         with _yf_semaphore:
             # Five days, not two: Yahoo can return the newest daily row empty,
@@ -240,7 +246,6 @@ def fetch_market_closes(
                 group_by="ticker",
                 threads=4,
                 progress=False,
-                auto_adjust=previous_through is None,
             )
         if data.empty:
             return {}
@@ -258,7 +263,7 @@ def fetch_market_closes(
                     continue
                 ticker_data = data[ticker]
 
-            pair = _close_pair(ticker_data["Close"], previous_through)
+            pair = _close_pair(ticker_data["Close"], None)
             if pair is not None:
                 result[ticker] = pair
         except Exception as exc:

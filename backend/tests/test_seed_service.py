@@ -88,6 +88,11 @@ def test_seed_creates_session_scoped_baseline(db_session):
     assert days[-1] == datetime.now(timezone.utc).date() - timedelta(days=1)
     assert all(s.game_session_id == session.id for s in snaps)
     assert snaps[0].total_value_krw > 0
+    first_day_buys = [
+        t for t in txs
+        if t.transaction_type == "BUY" and _aware(t.created_at).date() == days[0]
+    ]
+    assert snaps[0].total_holdings_value_krw == sum(t.total_amount for t in first_day_buys)
 
     assert db_session.query(Watchlist).filter(Watchlist.user_id == user.id).count() > 0
 
@@ -441,25 +446,16 @@ def test_load_market_anchor_falls_back_per_ticker(monkeypatch):
     now = datetime(2026, 11, 30, 7, tzinfo=timezone.utc)
     yesterday = now.date() - timedelta(days=1)
 
-    def batch(_tickers, *, previous_through):
+    def quote(ticker, *, previous_through, deadline):
         assert previous_through == yesterday
-        return {"NVDA": (200.0, 190.0), "AAPL": (float("nan"), 1.0)}
+        return {"KRW=X": (1450.0, 1430.0), "NVDA": (200.0, 190.0)}.get(ticker)
 
-    def retry(ticker, *, previous_through):
-        assert previous_through == yesterday
-        assert ticker != "NVDA"
-        if ticker == "KRW=X":
-            return (1450.0, 1430.0)
-        return (130.0, 130.0) if ticker == "MSFT" else None
-
-    monkeypatch.setattr(market_data_provider, "fetch_market_closes", batch)
-    monkeypatch.setattr(market_data_provider, "fetch_ticker_closes", retry)
+    monkeypatch.setattr(market_data_provider, "fetch_ticker_closes", quote)
     anchor = load_market_anchor(now=now)
     assert anchor.live is True
     assert anchor.exchange_rate == 1450.0
     assert anchor.previous_exchange_rate == 1430.0
     assert anchor.quotes["NVDA"] == Quote(200.0, 190.0)
-    assert anchor.quotes["MSFT"] == Quote(130.0, 130.0)
     assert anchor.quotes["AAPL"] == static_anchor().quotes["AAPL"]
     assert set(seed_service.demo_tickers()) <= set(anchor.quotes)
 
@@ -467,30 +463,23 @@ def test_load_market_anchor_falls_back_per_ticker(monkeypatch):
 def test_load_market_anchor_survives_provider_failure(monkeypatch):
     from app.services import market_data_provider
 
-    def boom(_tickers, *, previous_through):
-        raise RuntimeError("yahoo down")
-
-    monkeypatch.setattr(market_data_provider, "fetch_market_closes", boom)
     monkeypatch.setattr(market_data_provider, "fetch_ticker_closes", lambda *args, **kwargs: None)
     anchor = load_market_anchor()
     assert anchor.live is False
     assert anchor.quotes == static_anchor().quotes
 
 
-def test_live_equity_quotes_survive_a_slow_fx_quote(monkeypatch):
+def test_live_equity_quotes_survive_slow_fx_and_equity_quotes(monkeypatch):
     from app.services import market_data_provider
 
     release_fx = Event()
 
     def ticker_history(ticker, **kwargs):
-        if ticker == "KRW=X":
+        if ticker in {"KRW=X", "AAPL"}:
             release_fx.wait(5)
-        return None
+            return None
+        return (200.0, 190.0)
 
-    monkeypatch.setattr(
-        market_data_provider, "fetch_market_closes",
-        lambda *args, **kwargs: {ticker: (200.0, 190.0) for ticker in seed_service.demo_tickers()},
-    )
     monkeypatch.setattr(market_data_provider, "fetch_ticker_closes", ticker_history)
     try:
         anchor = load_market_anchor(timeout=0.25)
@@ -499,6 +488,7 @@ def test_live_equity_quotes_survive_a_slow_fx_quote(monkeypatch):
 
     assert anchor.live
     assert anchor.quotes["NVDA"] == Quote(200.0, 190.0)
+    assert anchor.quotes["AAPL"] == static_anchor().quotes["AAPL"]
     assert anchor.exchange_rate == market_data_provider.DEFAULT_EXCHANGE_RATE
     assert anchor.previous_exchange_rate == market_data_provider.DEFAULT_EXCHANGE_RATE
 
@@ -509,7 +499,7 @@ def test_load_market_anchor_skips_quotes_when_startup_budget_is_exhausted(monkey
     def unexpected_fetch(*args, **kwargs):
         pytest.fail("The startup quote deadline has already passed")
 
-    monkeypatch.setattr(market_data_provider, "fetch_market_closes", unexpected_fetch)
+    monkeypatch.setattr(market_data_provider, "fetch_ticker_closes", unexpected_fetch)
     assert load_market_anchor(deadline=0) == static_anchor()
 
 

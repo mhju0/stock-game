@@ -118,7 +118,7 @@ async def lifespan(app: FastAPI):
 
     # Create-or-reset the shared public demo account on every boot. Visitors can
     # change it between boots; the next successful start restores the baseline.
-    # Prices come from one batch quote bounded by a timeout, with static
+    # Prices share a startup deadline, with static
     # anchors as the fallback. Wrapped so a seed failure can never block startup.
     db = SessionLocal()
     try:
