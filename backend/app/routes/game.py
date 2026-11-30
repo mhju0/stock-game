@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
-from app.auth import get_current_user
+from app.auth import DEMO_USERNAME, get_current_user
 from app.database import get_db
 from app.models import GameSession, Holding, PortfolioSnapshot, Transaction, User
 from app.schemas import GameSessionCreateRequest, GameSessionUpdateRequest, NewGameRequest
@@ -165,7 +165,10 @@ def _serialize_sessions(db: Session, user: User, sessions: list[GameSession]) ->
     session_ids = [session.id for session in sessions]
     # Preserve the nullable-cash migration bridge without committing once per row.
     needs_commit = any(s.cash_krw is None or s.cash_usd is None for s in sessions)
-    if needs_commit:
+    if needs_commit and user.username == DEMO_USERNAME:
+        for session in sessions:
+            ensure_session_cash_initialized(session, user)
+    elif needs_commit:
         user = lock_user_for_mutation(db, user_id)
         locked_sessions = (db.query(GameSession).filter(
             GameSession.user_id == user_id, GameSession.id.in_(session_ids),

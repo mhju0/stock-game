@@ -994,3 +994,32 @@ fails, the static build replaces it. Tests stay offline and use the static ancho
 This supersedes the fixed cost bases and `SEED_RATE` of the 2026-11-12 "Demo dates follow the
 seed day" entry. The demo returns now depend on the ratios in the seed, not on how far prices
 have moved since an anchor date. Quote fetching can add up to five seconds to a worker boot.
+
+## 2026-11-30 — Read-only demo and daily Popular rankings
+
+Public demo credentials can browse the shared showcase. Every authenticated request using those
+credentials is checked against the demo write policy before a mutation runs. Demo visitors see an
+account-creation prompt on a write attempt. Startup creates the account when it is absent, so
+maintainer edits survive restarts. Automated valuation snapshots continue on the existing schedule.
+
+The maintainer signs in at `/login?mode=demo-maintenance` using their own account. Set both
+`DEMO_OWNER_USER_ID` and `DEMO_OWNER_USERNAME` on the API deployment to the verified account.
+The resulting 30-minute token can edit demo games, trade, and manage the shared watchlist. Removing
+the owner settings revokes demo write access even for an unexpired token. The public demo account
+itself is protected from deletion. The configured maintainer account must be disconnected from
+maintenance before it can be deleted.
+
+Popular stocks ranks 100 supported exchange listings per market from Yahoo Finance screener
+market-cap values. It keeps the highest-ranked listing per issuer when multiple share classes
+have the same issuer name, and excludes OTC listings. The screen shows the provider quote time
+in the market's local time zone. Weekday GitHub Actions request the US ranking at 16:20 and
+16:40 ET and the Korean ranking at 15:50, 16:10, and 16:50 KST. The API also refreshes on demand after
+the exchange calendar's close, including early sessions and holidays. It keeps the last complete
+in-process ranking during a failed refresh and checks delayed quotes again until at least 90
+ranked listings report near-close or later timestamps on the target trading date. The scheduled requests retry incomplete
+closing data. A cold worker needs a complete provider response to show the list.
+[Yahoo screener API](https://ranaroussi.github.io/yfinance/reference/api/yfinance.screen.html)
+[NYSE session hours](https://www.nyse.com/trade/trading-information)
+[KRX session hours](https://global.krx.co.kr/contents/GLB/06/0602/0602010201/GLB0602010201T1.jsp)
+[KRX 2026 holiday notices](https://strn.krx.co.kr/corebbs5/BHPSTRN0401/list)
+[KRX 2026 delayed exam-day session](https://kind.krx.co.kr/external/2026/11/05/000141/20261105000216/99303.htm)

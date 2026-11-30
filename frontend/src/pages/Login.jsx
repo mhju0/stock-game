@@ -1,55 +1,57 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { apiPost } from '../api'
 import { setToken } from '../auth'
 import AuthShell from '../components/AuthShell'
 
 function Login() {
   const { t } = useTranslation()
+  const [params] = useSearchParams()
+  const manageDemo = params.get('mode') === 'demo-maintenance'
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [coldStart, setColdStart] = useState(false)
-  const coldStartTimer = useRef(null)
 
   // Render free tier spins down; the first request can take tens of seconds.
   // After a short delay show a hint so the app doesn't look broken.
   useEffect(() => {
-    if (loading) {
-      coldStartTimer.current = setTimeout(() => setColdStart(true), 4000)
-    } else {
-      clearTimeout(coldStartTimer.current)
-      setColdStart(false)
-    }
-    return () => clearTimeout(coldStartTimer.current)
+    if (!loading) return
+    const timer = setTimeout(() => setColdStart(true), 4000)
+    return () => clearTimeout(timer)
   }, [loading])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (loading) return
     setError('')
     if (!username.trim() || !password) {
       setError(t('auth.fillAllFields'))
       return
     }
     setLoading(true)
-    const data = await apiPost('/auth/login', { username: username.trim(), password }, setError)
-    setLoading(false)
+    setColdStart(false)
+    const body = { username: username.trim(), password }
+    const data = await apiPost('/auth/login', manageDemo ? { ...body, manage_demo: true } : body, setError)
     if (data && data.access_token) {
       setToken(data.access_token)
       window.location.href = '/games'
+    } else {
+      setLoading(false)
     }
   }
 
   return (
     <AuthShell
-      title={t('auth.loginTitle')}
-      subtitle={t('auth.loginSubtitle')}
+      title={t(manageDemo ? 'auth.demoMaintainerTitle' : 'auth.loginTitle')}
+      subtitle={t(manageDemo ? 'auth.demoMaintainerSubtitle' : 'auth.loginSubtitle')}
       footer={(
         <div className="auth-footer">
-          {t('auth.noAccount')}{' '}
-          <Link to="/register">{t('auth.register')}</Link>
+          {manageDemo ? <Link to="/login">{t('auth.login')}</Link> : (
+            <>{t('auth.noAccount')}{' '}<Link to="/register">{t('auth.register')}</Link></>
+          )}
         </div>
       )}
     >
@@ -66,13 +68,18 @@ function Login() {
         {error && <p className="auth-error" role="alert">{error}</p>}
 
         <button type="submit" className="btn btn-primary auth-submit" disabled={loading}>
-          {loading ? t('common.loading') : t('auth.login')}
+          {t(loading ? 'auth.signingIn' : 'auth.login')}
         </button>
-
-        {coldStart && <p className="auth-cold-start" role="status">{t('auth.coldStartHint')}</p>}
       </form>
-
-      <div className="auth-demo-note">
+      <div role="status" aria-live="polite">
+        {loading && (
+          <div className="auth-loading">
+            <div className="auth-loading-track" aria-hidden="true"><span /></div>
+            <p className="auth-cold-start">{t(coldStart ? 'auth.coldStartHint' : 'auth.signingIn')}</p>
+          </div>
+        )}
+      </div>
+      {!manageDemo && <div className="auth-demo-note">
         <span className="status-dot status-dot-active" />
         <div>
           <div>{t('auth.demoAccount')}</div>
@@ -81,7 +88,7 @@ function Login() {
             <span style={{ whiteSpace: 'nowrap' }}>{t('auth.password')}: demo1234</span>
           </div>
         </div>
-      </div>
+      </div>}
     </AuthShell>
   )
 }

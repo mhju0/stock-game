@@ -6,7 +6,7 @@ Paper trading for Korean and US stocks, with separate investment challenges and 
 
 Choose a starting balance and duration, trade virtual KRW/USD funds, and compare results with the KOSPI and S&P 500. Prices come from Yahoo through yfinance; orders and money are simulated, with no brokerage execution.
 
-Try `demo` / `demo1234`. This is an intentionally public, shared account: visitors can change it, and backend startup resets its baseline. Free hosting can make the first request slow.
+Try `demo` / `demo1234`. This shared demo is read-only. Create your own account to trade or start a game. Free hosting can make the first request slow.
 
 <img src="docs/screenshots/performance-benchmark.png" width="900" alt="An active paper-trading game beside its benchmark comparison">
 
@@ -22,7 +22,7 @@ React · Vite · TanStack Query · FastAPI · SQLAlchemy · PostgreSQL (producti
 
 ## Run locally
 
-Use Python 3.11 and Node 20.19+ or 22.13+. Start the backend and frontend in separate terminals.
+Use Python 3.11 and Node 22.13+ (Node 24 in CI and Vercel). Start the backend and frontend in separate terminals.
 
 ```bash
 cd backend
