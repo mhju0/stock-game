@@ -1013,7 +1013,7 @@ Popular stocks ranks 100 supported exchange listings per market from Yahoo Finan
 market-cap values. It keeps the highest-ranked listing per issuer when multiple share classes
 have the same issuer name, and excludes OTC listings. The screen shows the provider quote time
 in the market's local time zone. Weekday GitHub Actions request the US ranking at 16:20 and
-16:40 ET and the Korean ranking at 15:50 and 16:50 KST. The API also refreshes on demand after
+16:40 ET and the Korean ranking at 15:50, 16:10, and 16:50 KST. The API also refreshes on demand after
 the exchange calendar's close, including early sessions and holidays. It keeps the last complete
 in-process ranking during a failed refresh and checks delayed quotes again until at least 90
 ranked listings report near-close or later timestamps. The scheduled requests retry incomplete
