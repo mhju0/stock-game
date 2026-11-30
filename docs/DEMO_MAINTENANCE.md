@@ -13,6 +13,8 @@ Get the project owner's approval before deploying any production demo access cha
 
 ## Verify access without changing the demo
 
-Confirm the maintenance account can read the existing demo games. Send `POST /watchlist/add` to the Render API with no ticker and the bearer token from maintenance sign-in. Expect HTTP 422. Repeat with a separate public demo token and expect HTTP 403 with `Demo account is read-only`. Neither request changes the watchlist.
+Get one bearer token through maintenance sign-in and a separate one through public demo sign-in. Use each token with `GET /game/sessions?include_all=true` on the Render API. Both requests should return HTTP 200 and the same expected shared games.
+
+Send `POST /watchlist/add` with no ticker and the maintenance token. Expect HTTP 422. Repeat with the public demo token and expect HTTP 403 with `Demo account is read-only`. Neither request changes the watchlist.
 
 To revoke maintenance access, remove both owner settings from Render and deploy the updated configuration. Existing maintenance sessions lose write access when the new configuration takes effect. Configure the replacement account's username and ID together when transferring access.
