@@ -10,7 +10,7 @@ Active games are priced against the market at seed time. Each trade is stored
 as a ratio of the ticker's current price, so cost bases, realized P/L and the
 daily snapshot series all stay consistent with the live valuation the API
 shows: the newest snapshot values holdings at the previous close, which makes
-the first "daily change" after a boot the market's real daily move. When live
+the first "daily change" after a boot reflect the move since the saved day. When live
 quotes are unavailable the seed uses the static anchors below instead, so
 seeding never depends on yfinance.
 
@@ -20,7 +20,8 @@ never touched.
 
 import logging
 import math
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+import time
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -303,38 +304,68 @@ def _valid_price(value) -> bool:
     return isinstance(value, (int, float)) and math.isfinite(value) and value > 0
 
 
-def load_market_anchor(timeout: float = QUOTE_TIMEOUT_SECONDS) -> MarketAnchor:
+def load_market_anchor(
+    timeout: float = QUOTE_TIMEOUT_SECONDS,
+    *,
+    now: datetime | None = None,
+    deadline: float | None = None,
+) -> MarketAnchor:
     """Fetch current/previous closes for the demo tickers in one batch.
 
     Bounded by `timeout` so a slow Yahoo can't hold up startup; any ticker
     that doesn't come back keeps its static anchor.
     """
-    from app.services.market_data_provider import fetch_market_closes, get_exchange_rate
+    from app.services.market_data_provider import fetch_market_closes, fetch_ticker_closes, get_exchange_rate
+
+    today = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).date()
+    yesterday = today - timedelta(days=1)
+    tickers = demo_tickers()
+    fallback = static_anchor()
+    quote_deadline = time.monotonic() + timeout
+    if deadline is not None:
+        quote_deadline = min(quote_deadline, deadline)
 
     def _fetch():
-        return fetch_market_closes(demo_tickers()), get_exchange_rate()
+        return fetch_market_closes(tickers, previous_through=yesterday), get_exchange_rate()
 
-    pool = ThreadPoolExecutor(max_workers=1)
+    if time.monotonic() >= quote_deadline:
+        logger.info("Demo seed using static prices: startup quote deadline reached")
+        return fallback
+
+    live_quotes = {}
+    pool = ThreadPoolExecutor(max_workers=4)
     try:
-        closes, rate = pool.submit(_fetch).result(timeout=timeout)
-    except (FutureTimeout, Exception) as exc:  # noqa: BLE001 - startup must not fail
-        logger.warning("Demo seed using static prices: %s", exc or "quote timeout")
-        return static_anchor()
-    finally:
-        pool.shutdown(wait=False)
+        try:
+            closes, rate = pool.submit(_fetch).result(timeout=max(0, quote_deadline - time.monotonic()))
+        except Exception as exc:
+            logger.warning("Demo seed using static prices: %s", exc or "quote timeout")
+            return fallback
 
-    fallback = static_anchor()
-    quotes = dict(fallback.quotes)
-    live_count = 0
-    for ticker, pair in (closes or {}).items():
-        current, previous = pair
-        if ticker in quotes and _valid_price(current) and _valid_price(previous):
-            quotes[ticker] = Quote(float(current), float(previous))
-            live_count += 1
+        for ticker, (current, previous) in closes.items():
+            if ticker in fallback.quotes and _valid_price(current) and _valid_price(previous):
+                live_quotes[ticker] = Quote(float(current), float(previous))
+
+        if time.monotonic() < quote_deadline:
+            retries = {
+                pool.submit(fetch_ticker_closes, ticker, previous_through=yesterday): ticker
+                for ticker in tickers if ticker not in live_quotes
+            }
+            done, _ = wait(retries, timeout=max(0, quote_deadline - time.monotonic()))
+            for future in done:
+                pair = future.result()
+                if pair is not None:
+                    live_quotes[retries[future]] = Quote(*pair)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
     if not _valid_price(rate):
         rate = fallback.exchange_rate
-    logger.info("Demo seed priced %d/%d tickers live", live_count, len(demo_tickers()))
-    return MarketAnchor(quotes=quotes, exchange_rate=float(rate), live=live_count > 0)
+    logger.info("Demo seed priced %d/%d tickers live", len(live_quotes), len(tickers))
+    return MarketAnchor(
+        quotes={**fallback.quotes, **live_quotes},
+        exchange_rate=float(rate),
+        live=bool(live_quotes),
+    )
 
 
 def _name_for(ticker: str) -> str:

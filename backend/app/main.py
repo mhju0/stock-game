@@ -2,6 +2,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 import asyncio
 import fcntl
 import threading
@@ -78,6 +79,10 @@ def resolve_allowed_origins(env) -> list[str]:
 
 ALLOWED_ORIGINS = resolve_allowed_origins(os.environ)
 
+# Leave time to write the demo seed and complete startup before Gunicorn's
+# 30-second worker timeout, even when database initialization retries.
+STARTUP_QUOTE_DEADLINE_SECONDS = 22
+
 
 async def snapshot_loop():
     while True:
@@ -106,6 +111,7 @@ async def market_refresh_loop():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    quote_deadline = time.monotonic() + STARTUP_QUOTE_DEADLINE_SECONDS
     # Create tables at startup (with retry) instead of at import time, so a
     # brief DB outage doesn't crash the worker before it can even boot.
     _init_db_with_retry()
@@ -116,7 +122,9 @@ async def lifespan(app: FastAPI):
     # anchors as the fallback. Wrapped so a seed failure can never block startup.
     db = SessionLocal()
     try:
-        seed_demo(db, anchor=load_market_anchor())
+        seed_time = datetime.now(timezone.utc)
+        anchor = load_market_anchor(now=seed_time, deadline=quote_deadline)
+        seed_demo(db, now=seed_time, anchor=anchor)
     except Exception as e:
         logger.warning("Demo seed skipped: %s", e)
     finally:

@@ -426,15 +426,26 @@ def test_inconsistent_live_prices_fall_back_to_static(db_session, monkeypatch):
 def test_load_market_anchor_falls_back_per_ticker(monkeypatch):
     from app.services import market_data_provider
 
-    monkeypatch.setattr(
-        market_data_provider, "fetch_market_closes",
-        lambda tickers: {"NVDA": (200.0, 190.0), "AAPL": (float("nan"), 1.0)},
-    )
+    now = datetime(2026, 11, 30, 7, tzinfo=timezone.utc)
+    yesterday = now.date() - timedelta(days=1)
+
+    def batch(_tickers, *, previous_through):
+        assert previous_through == yesterday
+        return {"NVDA": (200.0, 190.0), "AAPL": (float("nan"), 1.0)}
+
+    def retry(ticker, *, previous_through):
+        assert previous_through == yesterday
+        assert ticker != "NVDA"
+        return (130.0, 130.0) if ticker == "MSFT" else None
+
+    monkeypatch.setattr(market_data_provider, "fetch_market_closes", batch)
+    monkeypatch.setattr(market_data_provider, "fetch_ticker_closes", retry)
     monkeypatch.setattr(market_data_provider, "get_exchange_rate", lambda: 1450.0)
-    anchor = load_market_anchor()
+    anchor = load_market_anchor(now=now)
     assert anchor.live is True
     assert anchor.exchange_rate == 1450.0
     assert anchor.quotes["NVDA"] == Quote(200.0, 190.0)
+    assert anchor.quotes["MSFT"] == Quote(130.0, 130.0)
     assert anchor.quotes["AAPL"] == static_anchor().quotes["AAPL"]
     assert set(seed_service.demo_tickers()) <= set(anchor.quotes)
 
@@ -442,13 +453,23 @@ def test_load_market_anchor_falls_back_per_ticker(monkeypatch):
 def test_load_market_anchor_survives_provider_failure(monkeypatch):
     from app.services import market_data_provider
 
-    def boom(_tickers):
+    def boom(_tickers, *, previous_through):
         raise RuntimeError("yahoo down")
 
     monkeypatch.setattr(market_data_provider, "fetch_market_closes", boom)
     anchor = load_market_anchor()
     assert anchor.live is False
     assert anchor.quotes == static_anchor().quotes
+
+
+def test_load_market_anchor_skips_quotes_when_startup_budget_is_exhausted(monkeypatch):
+    from app.services import market_data_provider
+
+    def unexpected_fetch(*args, **kwargs):
+        pytest.fail("The startup quote deadline has already passed")
+
+    monkeypatch.setattr(market_data_provider, "fetch_market_closes", unexpected_fetch)
+    assert load_market_anchor(deadline=0) == static_anchor()
 
 
 @pytest.mark.parametrize("scale", [0.5, 2.0])
