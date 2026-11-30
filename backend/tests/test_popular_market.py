@@ -115,6 +115,20 @@ def test_early_us_close_uses_the_exchange_calendar(monkeypatch):
     assert ranking["as_of"] == early_close.isoformat()
 
 
+def test_next_trading_day_quotes_do_not_confirm_previous_close(monkeypatch):
+    monday_close = datetime(2026, 6, 29, 20, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: quotes(monday_close))
+
+    assert market_service.get_popular_market(
+        "US", now=monday_close.replace(minute=10), require_close=True,
+    ) is None
+    verified = market_service.get_popular_market(
+        "US", now=monday_close.replace(minute=20), require_close=True,
+    )
+    assert verified["as_of"] == monday_close.isoformat()
+
+
 def test_krx_closures_and_delayed_close_follow_exchange_notices():
     at = datetime.fromisoformat
     for holiday, preceding in (

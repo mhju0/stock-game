@@ -56,7 +56,7 @@ def _latest_published_close(market: str, now: datetime) -> tuple[date, datetime]
             override = KRX_CLOSE_OVERRIDES[day]
             close = datetime.combine(day, override, calendar.tz) if override else None
         else:
-            close = calendar.session_close(session).to_pydatetime()
+            close = calendar.session_close(session).to_pydatetime().astimezone(calendar.tz)
         if close is not None and now >= close + timedelta(minutes=15):
             return day, close
         session = calendar.previous_session(session)
@@ -141,8 +141,10 @@ def get_popular_market(market: str, *, now: datetime | None = None, require_clos
         fresh = _make_snapshot(market, fetch_market_cap_quotes(market, exchanges))
         if fresh:
             snapshot, timestamps = fresh
-            threshold = (close - timedelta(minutes=2)).timestamp()
-            if sum(stamp >= threshold for stamp in timestamps) >= CLOSING_QUOTE_THRESHOLD:
+            earliest = (close - timedelta(minutes=2)).timestamp()
+            next_day = datetime.combine(session + timedelta(days=1), time.min, close.tzinfo)
+            latest = next_day.timestamp()
+            if sum(earliest <= stamp < latest for stamp in timestamps) >= CLOSING_QUOTE_THRESHOLD:
                 ranking.snapshot = snapshot
                 ranking.session = session
                 ranking.next_attempt = None

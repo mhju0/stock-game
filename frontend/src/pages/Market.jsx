@@ -6,6 +6,7 @@ import { getStockName } from "../utils/stockNames";
 import { formatMoney } from "../utils/formatters";
 import { gamePath } from "../sessionRoutes";
 
+const RANKING_REFRESH_WAIT_MS = 60000;
 
 function Market() {
   const { t, i18n } = useTranslation();
@@ -20,6 +21,7 @@ function Market() {
   useEffect(() => {
     let current = true
     let retryTimer
+    const deadline = Date.now() + RANKING_REFRESH_WAIT_MS
     setLoading(true);
     setError("");
 
@@ -29,8 +31,11 @@ function Market() {
         failure = { message, status: metadata?.status }
       })
       if (!current) return
-      if (failure?.status === 503 && failure.message !== 'Market ranking is temporarily unavailable' && retries < 2) {
-        retryTimer = setTimeout(() => fetchRanking(retries + 1), 1500 * (retries + 1))
+      const delay = retries === 0 ? 1500 : 3000
+      const inProgress = failure?.message === 'Market ranking refresh is in progress'
+      if (failure?.status === 503 && failure.message !== 'Market ranking is temporarily unavailable' &&
+          (inProgress ? Date.now() + delay < deadline : retries < 2)) {
+        retryTimer = setTimeout(() => fetchRanking(retries + 1), delay)
         return
       }
       setError(failure?.message || "");

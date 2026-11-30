@@ -1016,7 +1016,7 @@ in the market's local time zone. Weekday GitHub Actions request the US ranking a
 16:40 ET and the Korean ranking at 15:50, 16:10, and 16:50 KST. The API also refreshes on demand after
 the exchange calendar's close, including early sessions and holidays. It keeps the last complete
 in-process ranking during a failed refresh and checks delayed quotes again until at least 90
-ranked listings report near-close or later timestamps. The scheduled requests retry incomplete
+ranked listings report near-close or later timestamps on the target trading date. The scheduled requests retry incomplete
 closing data. A cold worker needs a complete provider response to show the list.
 [Yahoo screener API](https://ranaroussi.github.io/yfinance/reference/api/yfinance.screen.html)
 [NYSE session hours](https://www.nyse.com/trade/trading-information)

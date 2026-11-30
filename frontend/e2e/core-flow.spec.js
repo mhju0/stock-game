@@ -663,7 +663,7 @@ test('shows all 100 ranked stocks independently in both markets on mobile', asyn
       if (krRequests === 1) {
         return route.fulfill({ status: 503, body: 'Service Unavailable' })
       }
-      if (krRequests === 2) {
+      if (krRequests <= 3) {
         return route.fulfill({ status: 503, json: { detail: 'Market ranking refresh is in progress' } })
       }
     }
@@ -685,9 +685,9 @@ test('shows all 100 ranked stocks independently in both markets on mobile', asyn
   await expect(page.locator('.market-ranked-stock')).toHaveCount(100)
   await expect(page.locator('.market-ranked-stock').last()).toContainText('US company 100')
   await page.getByRole('button', { name: 'Korea', exact: true }).click()
-  await expect(page.locator('.market-ranked-stock').last()).toContainText('Korean company 100', { timeout: 10000 })
+  await expect(page.locator('.market-ranked-stock').last()).toContainText('Korean company 100', { timeout: 15000 })
   await expect(page.locator('.market-ranked-stock')).toHaveCount(100)
-  expect(krRequests).toBe(3)
+  expect(krRequests).toBe(4)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
 
