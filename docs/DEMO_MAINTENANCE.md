@@ -2,6 +2,8 @@
 
 The shared demo is read-only for visitors. A configured owner account can edit the shared games and watchlist through the [demo maintenance sign-in](https://stock-game-gray.vercel.app/login?mode=demo-maintenance).
 
+Get the project owner's approval before deploying any production demo access change, including provisioning, revocation, and transfer.
+
 ## Provision the owner account
 
 1. Register a dedicated account through the production app. Save its username and a unique password in the owner's password manager.
@@ -11,6 +13,6 @@ The shared demo is read-only for visitors. A configured owner account can edit t
 
 ## Verify access without changing the demo
 
-Confirm the maintenance account can read the existing demo games. For an API permission check, send `POST /watchlist/add` with no ticker. The maintenance session should reach validation and return HTTP 422. A public demo session should return HTTP 403. Neither request changes the watchlist.
+Confirm the maintenance account can read the existing demo games. Send `POST /watchlist/add` to the Render API with no ticker and the bearer token from maintenance sign-in. Expect HTTP 422. Repeat with a separate public demo token and expect HTTP 403 with `Demo account is read-only`. Neither request changes the watchlist.
 
 To revoke maintenance access, remove both owner settings from Render and deploy the updated configuration. Existing maintenance sessions lose write access when the new configuration takes effect. Configure the replacement account's username and ID together when transferring access.
