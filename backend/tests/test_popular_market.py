@@ -2,6 +2,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from threading import Event
 
+import pytest
+
 from app.services import popular_market_service as market_service
 from app.services import stock_service
 
@@ -113,6 +115,29 @@ def test_early_us_close_uses_the_exchange_calendar(monkeypatch):
     assert ranking["as_of"] == early_close.isoformat()
 
 
+def test_krx_closures_and_delayed_close_follow_exchange_notices():
+    at = datetime.fromisoformat
+    for holiday, preceding in (
+        ("2026-06-03T07:20:00+00:00", "2026-06-02"),
+        ("2026-07-17T07:20:00+00:00", "2026-07-16"),
+        ("2026-11-19T07:10:00+00:00", "2026-11-18"),
+    ):
+        session, _ = market_service._latest_published_close("KR", at(holiday))
+        assert session.isoformat() == preceding
+    session, close = market_service._latest_published_close("KR", at("2026-11-19T07:50:00+00:00"))
+    assert session.isoformat() == "2026-11-19"
+    assert close == at("2026-11-19T07:30:00+00:00")
+
+
+def test_quotes_indicating_active_trading_do_not_confirm_a_close(monkeypatch):
+    monday = datetime(2026, 6, 29, 20, 20, tzinfo=timezone.utc)
+    running = [{**row, "marketState": "REGULAR"} for row in quotes(monday)]
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: running)
+    assert market_service.get_popular_market("US", now=monday, require_close=True) is None
+    assert len(market_service.get_popular_market("US", now=monday)["stocks"]) == 100
+
+
 def test_other_requests_can_read_cached_ranking_during_refresh(monkeypatch):
     friday = datetime(2026, 6, 26, 20, 20, tzinfo=timezone.utc)
     monday = datetime(2026, 6, 29, 20, 20, tzinfo=timezone.utc)
@@ -137,3 +162,13 @@ def test_other_requests_can_read_cached_ranking_during_refresh(monkeypatch):
         finally:
             release.set()
         assert refresh.result()["as_of"] == monday.isoformat()
+
+
+def test_cold_concurrent_read_distinguishes_in_flight_refresh_from_failure(monkeypatch):
+    now = datetime(2026, 6, 29, 20, 20, tzinfo=timezone.utc)
+    ranking = market_service.MarketRanking()
+    monkeypatch.setattr(market_service, "_rankings", {"US": ranking})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: [])
+    with ranking.lock, pytest.raises(market_service.MarketRankingInProgress):
+        market_service.get_popular_market("US", now=now)
+    assert market_service.get_popular_market("US", now=now) is None

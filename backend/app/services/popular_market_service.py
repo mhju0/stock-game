@@ -1,7 +1,7 @@
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from threading import Lock
 from exchange_calendars import get_calendar
 
@@ -16,6 +16,16 @@ REFRESH_RULES = {
     "KR": ("XKRX", "KRW", SUPPORTED_KR_EXCHANGES),
 }
 CLOSING_QUOTE_THRESHOLD = 90
+# KRX notices issued after the pinned calendar's schedule was published.
+KRX_CLOSE_OVERRIDES = {
+    date(2026, 6, 3): None,
+    date(2026, 7, 17): None,
+    date(2026, 11, 19): time(16, 30),
+}
+
+
+class MarketRankingInProgress(Exception):
+    pass
 
 
 @dataclass
@@ -40,11 +50,16 @@ def _latest_published_close(market: str, now: datetime) -> tuple[date, datetime]
     calendar = get_calendar(REFRESH_RULES[market][0])
     local_day = now.astimezone(calendar.tz).date().isoformat()
     session = calendar.date_to_session(local_day, direction="previous")
-    close = calendar.session_close(session)
-    if now < close + timedelta(minutes=15):
+    while True:
+        day = session.date()
+        if market == "KR" and day in KRX_CLOSE_OVERRIDES:
+            override = KRX_CLOSE_OVERRIDES[day]
+            close = datetime.combine(day, override, calendar.tz) if override else None
+        else:
+            close = calendar.session_close(session).to_pydatetime()
+        if close is not None and now >= close + timedelta(minutes=15):
+            return day, close
         session = calendar.previous_session(session)
-        close = calendar.session_close(session)
-    return session.date(), close.to_pydatetime()
 
 
 def _number(value) -> float | None:
@@ -73,7 +88,7 @@ def _make_snapshot(market: str, quotes: list[dict]) -> tuple[dict, list[float]] 
             name.strip() for key in ("displayName", "longName", "shortName")
             if isinstance(name := quote.get(key), str) and name.strip()
         ), ticker)
-        candidates.append((issuer_key, timestamp, {
+        candidates.append((issuer_key, timestamp, quote.get("marketState") == "REGULAR", {
             "ticker": ticker,
             "name": name,
             "market_cap": int(cap),
@@ -82,22 +97,25 @@ def _make_snapshot(market: str, quotes: list[dict]) -> tuple[dict, list[float]] 
             "currency": currency,
         }))
 
-    candidates.sort(key=lambda candidate: (-candidate[2]["market_cap"], candidate[2]["ticker"]))
+    candidates.sort(key=lambda candidate: (-candidate[3]["market_cap"], candidate[3]["ticker"]))
     listings = {}
     issuers = set()
     timestamps = []
-    for issuer, timestamp, row in candidates:
+    closed_timestamps = []
+    for issuer, timestamp, trading, row in candidates:
         ticker = row["ticker"]
         if ticker in listings or issuer in issuers:
             continue
         issuers.add(issuer)
         listings[ticker] = {**row, "rank": len(listings) + 1}
         timestamps.append(timestamp)
+        if not trading:
+            closed_timestamps.append(timestamp)
         if len(listings) == RANKING_SIZE:
             return {
                 "stocks": list(listings.values()),
                 "as_of": datetime.fromtimestamp(max(timestamps), timezone.utc).isoformat(),
-            }, timestamps
+            }, closed_timestamps
     return None
 
 
@@ -111,7 +129,10 @@ def get_popular_market(market: str, *, now: datetime | None = None, require_clos
         return ranking.snapshot if not require_close or ranking.session == session else None
 
     if not ranking.lock.acquire(blocking=False):
-        return available_snapshot()
+        snapshot = available_snapshot()
+        if snapshot is None:
+            raise MarketRankingInProgress
+        return snapshot
     try:
         if ranking.session == session or (ranking.next_attempt and now < ranking.next_attempt):
             return available_snapshot()

@@ -1013,7 +1013,7 @@ Popular stocks ranks 100 supported exchange listings per market from Yahoo Finan
 market-cap values. It keeps the highest-ranked listing per issuer when multiple share classes
 have the same issuer name, and excludes OTC listings. The screen shows the provider quote time
 in the market's local time zone. Weekday GitHub Actions request the US ranking at 16:20 and
-16:40 ET and the Korean ranking at 15:50 and 16:10 KST. The API also refreshes on demand after
+16:40 ET and the Korean ranking at 15:50 and 16:50 KST. The API also refreshes on demand after
 the exchange calendar's close, including early sessions and holidays. It keeps the last complete
 in-process ranking during a failed refresh and checks delayed quotes again until at least 90
 ranked listings report near-close or later timestamps. The scheduled requests retry incomplete
@@ -1021,3 +1021,5 @@ closing data. A cold worker needs a complete provider response to show the list.
 [Yahoo screener API](https://ranaroussi.github.io/yfinance/reference/api/yfinance.screen.html)
 [NYSE session hours](https://www.nyse.com/trade/trading-information)
 [KRX session hours](https://global.krx.co.kr/contents/GLB/06/0602/0602010201/GLB0602010201T1.jsp)
+[KRX 2026 holiday notices](https://strn.krx.co.kr/corebbs5/BHPSTRN0401/list)
+[KRX 2026 delayed exam-day session](https://kind.krx.co.kr/external/2026/11/05/000141/20261105000216/99303.htm)

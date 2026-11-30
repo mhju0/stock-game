@@ -659,7 +659,7 @@ test('shows all 100 ranked stocks independently in both markets on mobile', asyn
   await page.route('**/market/popular/*', (route) => {
     const kr = route.request().url().endsWith('/KR')
     if (kr && ++krRequests === 1) {
-      return route.fulfill({ status: 503, json: { detail: 'Market ranking is temporarily unavailable' } })
+      return route.fulfill({ status: 503, json: { detail: 'Market ranking refresh is in progress' } })
     }
     return route.fulfill({
       json: {

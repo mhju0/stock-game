@@ -29,7 +29,7 @@ function Market() {
         failure = { message, status: metadata?.status }
       })
       if (!current) return
-      if (failure?.status === 503 && retries < 2) {
+      if (failure?.status === 503 && failure.message === 'Market ranking refresh is in progress' && retries < 2) {
         retryTimer = setTimeout(() => fetchRanking(retries + 1), 1500 * (retries + 1))
         return
       }

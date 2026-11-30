@@ -6,7 +6,7 @@ from app.services.public_rate_limit import enforce_market_data_rate_limit
 from app.services.stock_service import get_stock_history, get_stock_info, search_stocks
 from app.services.exchange_service import get_exchange_rate
 from app.services.market_service import get_top_30
-from app.services.popular_market_service import get_popular_market
+from app.services.popular_market_service import MarketRankingInProgress, get_popular_market
 
 # Every route here is unauthenticated and reaches an upstream provider, so the
 # throttle is applied to the whole router rather than remembered per route.
@@ -55,7 +55,10 @@ def top_30(market: str):
 
 @router.get("/market/popular/{market}")
 def popular_market(market: Literal["US", "KR"], require_close: bool = False):
-    ranking = get_popular_market(market, require_close=require_close)
+    try:
+        ranking = get_popular_market(market, require_close=require_close)
+    except MarketRankingInProgress:
+        raise HTTPException(status_code=503, detail="Market ranking refresh is in progress") from None
     if ranking is None:
         raise HTTPException(status_code=503, detail="Market ranking is temporarily unavailable")
     return ranking
