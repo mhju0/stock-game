@@ -749,6 +749,19 @@ test('captures Korean light workspaces and compact review screens', async ({ pag
   await page.screenshot({ path: testInfo.outputPath('ko-light-mobile-login.png'), fullPage: true, animations: 'disabled' })
 })
 
+test('distinguishes demo maintenance sign-in from the standard login link', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('lang', 'ko'))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/login?mode=demo-maintenance')
+
+  await expect(page.getByRole('heading', { name: '데모 관리' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '로그인', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '로그인', exact: true })).toHaveCount(0)
+  await page.getByRole('link', { name: '일반 로그인 화면으로', exact: true }).click()
+  await expect(page).toHaveURL('/login')
+  await expect(page.getByRole('heading', { name: '다시 오신 것을 환영해요' })).toBeVisible()
+})
+
 test('presents the simulator clearly before sign in', async ({ page }, testInfo) => {
   await page.addInitScript(() => localStorage.setItem('lang', 'en'))
   await page.setViewportSize({ width: 1280, height: 800 })
