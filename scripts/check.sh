@@ -17,6 +17,8 @@ while [ $# -gt 0 ]; do
 done
 case "$PART" in all|backend|frontend) ;; *) echo "Unknown part: $PART" >&2; exit 2 ;; esac
 
+heavy() { h="$HOME/.agents/bin/heavy"; if [ -x "$h" ]; then "$h" "$@"; else shift; [ "${1-}" = -- ] && shift; "$@"; fi; }
+
 trap 'rc=$?; [ "$rc" -eq 0 ] || echo "GATE: FAIL"' EXIT
 
 if [ "$PART" = all ] || [ "$PART" = backend ]; then
@@ -27,7 +29,12 @@ if [ "$PART" = all ] || [ "$PART" = backend ]; then
   VERIFY_FAST="$FAST" scripts/verify.sh backend
 fi
 if [ "$PART" = all ] || [ "$PART" = frontend ]; then
-  VERIFY_FAST="$FAST" scripts/verify.sh frontend
+  if [ -n "$FAST" ]; then
+    VERIFY_FAST=1 scripts/verify.sh frontend
+  else
+    # Full frontend verify runs the Playwright e2e, so it goes through the browser slot.
+    heavy browser -- env VERIFY_FAST= scripts/verify.sh frontend
+  fi
 fi
 
 echo "GATE: PASS"
