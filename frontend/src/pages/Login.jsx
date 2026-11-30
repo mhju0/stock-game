@@ -49,7 +49,7 @@ function Login() {
       subtitle={t(manageDemo ? 'auth.demoMaintainerSubtitle' : 'auth.loginSubtitle')}
       footer={(
         <div className="auth-footer">
-          {manageDemo ? <Link to="/login">{t('auth.login')}</Link> : (
+          {manageDemo ? <Link to="/login">{t('auth.standardLoginLink')}</Link> : (
             <>{t('auth.noAccount')}{' '}<Link to="/register">{t('auth.register')}</Link></>
           )}
         </div>

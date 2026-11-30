@@ -268,6 +268,7 @@
     "createOwnAccount": "내 계정 만들기",
     "demoMaintainerTitle": "데모 관리",
     "demoMaintainerSubtitle": "본인 계정으로 로그인하면 공유 데모를 수정할 수 있어요.",
+    "standardLoginLink": "일반 로그인 화면으로",
     "login": "로그인",
     "register": "회원가입",
     "logout": "로그아웃",
