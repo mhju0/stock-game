@@ -26,7 +26,7 @@ from app.routes.users import router as users_router
 from app.routes.stocks import router as stocks_router
 from app.services.market_service import schedule_refresh
 from app.services.snapshot_service import run_snapshot_batch
-from app.services.seed_service import seed_demo
+from app.services.seed_service import load_market_anchor, seed_demo
 
 import logging
 import os
@@ -112,10 +112,11 @@ async def lifespan(app: FastAPI):
 
     # Create-or-reset the shared public demo account on every boot. Visitors can
     # change it between boots; the next successful start restores the baseline.
-    # Wrapped so a seed failure can never block startup.
+    # Prices come from one batch quote bounded by a timeout, with static
+    # anchors as the fallback. Wrapped so a seed failure can never block startup.
     db = SessionLocal()
     try:
-        seed_demo(db)
+        seed_demo(db, anchor=load_market_anchor())
     except Exception as e:
         logger.warning("Demo seed skipped: %s", e)
     finally:

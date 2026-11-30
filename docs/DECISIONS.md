@@ -965,3 +965,29 @@ registration and deletion.
 `[Verified]` `supabase_admin` keeps its own default privileges naming the API roles. They cover
 objects that role creates, which the application's tables are not, and the migration's role
 cannot alter them.
+
+## 2026-11-30 — Demo prices follow the market
+
+`[Verified]` On 2026-11-30 the deployed demo's primary game showed a total return of -7.56% and
+a daily change of -8.73%. Its cost bases were July 2026 anchors (Samsung bought at 272,000 KRW,
+trading at 188,600), and its snapshot series used a fixed 1,500 KRW/USD rate against a live
+1,328, so the newest synthetic snapshot sat far above the live valuation. The second active game
+showed a +6.64% one-day jump for the same reason. To a visitor it looked unmaintained.
+
+The owner asked for a livelier demo with several game styles. Demo availability repair is
+accepted maintenance; no schema, trading rule or ownership change is involved, and only the
+demo user's rows are rewritten, as before. The seed now builds three active games: a
+diversified KR/US core of twelve holdings, a USD-only tech book with fast rotation, and a
+KRW-only dividend book. The three ended games are unchanged apart from dates. Each active-game
+trade is a KRW budget and a fill price stated as a ratio of the ticker's current price. At
+startup one batch quote, bounded at 20 seconds, prices the demo. Daily snapshots run from each
+game's start through yesterday, pass through every fill price, use the live exchange rate, and
+value yesterday's holdings at the previous close. The first daily change after a boot is then
+the market's real move, and the chart meets the live header. Buys never spend more than the
+cash on hand. Any missing quote falls back to static anchors dated 2026-11-27, and so does a
+failed boot quote. If the live build still fails, the static build replaces it. Tests stay
+offline and use the static anchors.
+
+This supersedes the fixed cost bases and `SEED_RATE` of the 2026-11-12 "Demo dates follow the
+seed day" entry. The demo returns now depend on the ratios in the seed, not on how far prices
+have moved since an anchor date. A boot adds up to 20 seconds when Yahoo is slow.

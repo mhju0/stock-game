@@ -1,19 +1,26 @@
 """Idempotent demo seed / reset.
 
 The `demo` account is a public showcase for reviewers, so on every boot it is
-reset to a known-good baseline: two active games plus three completed/archived
-earlier games. Every date is placed relative to the day the seed runs, so the
-active games are always playable. The primary 90-day game has a sector-diversified
-KR/US portfolio, one FX exchange, one realized-P/L sell, and a synthetic daily
-snapshot series so the performance/benchmark charts render from day one.
+reset to a known-good baseline: three active games in different styles plus
+three completed/archived earlier games. Every date is placed relative to the
+day the seed runs, so the active games are always playable and their newest
+record is yesterday's.
+
+Active games are priced against the market at seed time. Each trade is stored
+as a ratio of the ticker's current price, so cost bases, realized P/L and the
+daily snapshot series all stay consistent with the live valuation the API
+shows: the newest snapshot values holdings at the previous close, which makes
+the first "daily change" after a boot the market's real daily move. When live
+quotes are unavailable the seed uses the static anchors below instead, so
+seeding never depends on yfinance.
 
 All deletes are strictly scoped to the demo user's id — other users' data is
-never touched. Seed data is built entirely from in-process static
-definitions (no live market calls), so seeding works even when yfinance is
-unavailable, and the numbers below are deterministic.
+never touched.
 """
 
 import logging
+import math
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -33,43 +40,158 @@ logger = logging.getLogger(__name__)
 DEMO_USERNAME = "demo"
 DEMO_PASSWORD = "demo1234"
 
-STARTING_BALANCE_KRW = 10_000_000.0
-DURATION_DAYS = 90
-PRIMARY_START = datetime(2026, 7, 2, tzinfo=timezone.utc)
-BACKDATE_DAYS = 12          # July 2–14 showcase snapshot window
-# The dates below were authored as the showcase looked on this day. Each seed
-# moves all of them by the same amount so this day lands on the day it runs:
-# the games keep their spacing, and the newest record is always yesterday's.
-AUTHORED_AS_OF = datetime(2026, 7, 15, tzinfo=timezone.utc)
-SEED_RATE = 1500.0          # fixed point-in-time FX anchor for the synthetic
-                            # July 2026 showcase history
+PRIMARY_TITLE = "Global Balanced Core"
+QUOTE_TIMEOUT_SECONDS = 20
 
-# Timeline of demo trades. day = offset from game start.
-# ("EXCHANGE", day, amount_krw) — KRW -> USD at SEED_RATE
-# ("BUY"/"SELL", day, ticker, market, currency, quantity, price)
-#
-# Cost bases are a fixed July 2026 point-in-time anchor. Current live valuations
-# can diverge as markets move; re-anchor only in an explicitly reviewed demo
-# refresh.
-_TIMELINE = [
-    ("EXCHANGE", 0, 4_000_000.0),
-    ("BUY", 0, "005930.KS", "KRX", "KRW", 8, 272_000.0),   # Samsung — Technology
-    ("BUY", 0, "051910.KS", "KRX", "KRW", 5, 272_000.0),   # LG Chem — Basic Materials
-    ("BUY", 1, "090430.KS", "KRX", "KRW", 10, 120_000.0),  # Amorepacific — Consumer Defensive
-    ("BUY", 1, "JPM", "US", "USD", 3, 328.0),              # JPMorgan — Financial Services
-    ("BUY", 2, "JNJ", "US", "USD", 3, 262.0),              # J&J — Healthcare
-    ("BUY", 2, "XOM", "US", "USD", 4, 134.5),              # Exxon — Energy
-    ("SELL", 6, "005930.KS", "KRX", "KRW", 3, 283_000.0),  # partial take-profit
-]
-
-# Daily drift applied to holdings' cost basis for the synthetic snapshot
-# series (index = day). Ends near the live-priced valuation (+~1.3% over
-# basis at anchor time) so the chart curve meets the live header instead of
-# jumping. <!-- mock data, not historical prices -->
-_DRIFT = [0.0, -0.003, 0.002, 0.005, 0.003, 0.007, 0.006, 0.009, 0.008, 0.011, 0.013, 0.012, 0.013]
+# Fallback prices (closes of 2026-11-27/28) used when a live quote is missing.
+# Only the ratios in the game specs matter for the shape of the demo; these
+# set its absolute size when Yahoo is unreachable.
+STATIC_ANCHOR_PRICES: dict[str, float] = {
+    "005930.KS": 188_500.0, "000660.KS": 1_214_000.0, "005380.KS": 279_750.0,
+    "105560.KS": 144_600.0, "035420.KS": 163_100.0, "068270.KS": 222_000.0,
+    "035720.KS": 31_150.0, "055550.KS": 84_200.0, "086790.KS": 117_900.0,
+    "033780.KS": 173_500.0, "017670.KS": 66_800.0, "000270.KS": 98_400.0,
+    "005490.KS": 261_500.0, "000810.KS": 546_000.0, "015760.KS": 26_550.0,
+    "AAPL": 358.54, "MSFT": 492.85, "JPM": 322.96, "XOM": 160.18,
+    "NVDA": 150.49, "AVGO": 312.34, "GOOGL": 274.96, "META": 628.96,
+    "AMZN": 254.12, "TSLA": 400.0, "AMD": 424.54,
+}
+STATIC_EXCHANGE_RATE = 1328.88
 
 # User-level watchlist starters (survive across games by design).
-_WATCHLIST = [("035720.KS", "KRX"), ("MSFT", "US")]
+_WATCHLIST = [
+    ("012450.KS", "KRX"),
+    ("207940.KS", "KRX"),
+    ("NFLX", "US"),
+    ("ORCL", "US"),
+    ("LLY", "US"),
+]
+
+
+@dataclass(frozen=True)
+class Quote:
+    current: float
+    previous: float
+
+
+@dataclass(frozen=True)
+class MarketAnchor:
+    quotes: dict[str, Quote]
+    exchange_rate: float
+    live: bool
+
+
+@dataclass(frozen=True)
+class Trade:
+    """One order, sized so the game's shape survives any price level.
+
+    BUY spends up to `budget` KRW (converted at the seed rate for US tickers):
+    at least one share, never more than the cash covers, skipped when not even
+    one share is affordable. SELL closes `fraction` of the position (at least
+    one share; nothing if the buy was skipped). `ratio` is the fill price as a
+    fraction of the current price. EXCHANGE converts `budget` KRW to USD.
+    """
+    kind: str
+    day: int
+    ticker: str = ""
+    budget: float = 0.0
+    fraction: float = 0.0
+    ratio: float = 1.0
+
+
+@dataclass(frozen=True)
+class ActiveGameSpec:
+    title: str
+    started_days_ago: int
+    duration_days: int
+    starting_balance_krw: float
+    wiggle: float           # amplitude of the deterministic price noise
+    trades: tuple[Trade, ...]
+
+
+def _x(day: int, amount_krw: float) -> Trade:
+    return Trade("EXCHANGE", day, budget=amount_krw)
+
+
+def _b(day: int, ticker: str, budget_krw: float, ratio: float) -> Trade:
+    return Trade("BUY", day, ticker, budget=budget_krw, ratio=ratio)
+
+
+def _s(day: int, ticker: str, fraction: float, ratio: float) -> Trade:
+    return Trade("SELL", day, ticker, fraction=fraction, ratio=ratio)
+
+
+# Three styles: a diversified KR/US core, a concentrated US tech book with
+# fast rotation, and a KRW-only buy-and-hold dividend book.
+_ACTIVE_GAMES = (
+    ActiveGameSpec(
+        title=PRIMARY_TITLE,
+        started_days_ago=41,
+        duration_days=90,
+        starting_balance_krw=10_000_000.0,
+        wiggle=0.018,
+        trades=(
+            _x(0, 4_000_000.0),
+            _b(0, "005930.KS", 1_200_000.0, 0.86),
+            _b(1, "000660.KS", 1_100_000.0, 0.88),
+            _b(1, "AAPL", 900_000.0, 0.91),
+            _b(2, "005380.KS", 1_000_000.0, 0.95),
+            _b(2, "MSFT", 700_000.0, 1.03),
+            _b(3, "105560.KS", 800_000.0, 0.96),
+            _b(3, "JPM", 850_000.0, 0.96),
+            _b(4, "035720.KS", 650_000.0, 1.10),
+            _b(5, "035420.KS", 800_000.0, 1.05),
+            _b(6, "XOM", 620_000.0, 0.93),
+            _b(8, "NVDA", 700_000.0, 0.84),
+            _s(26, "035720.KS", 1.0, 1.02),      # cut the Kakao loser
+            _b(27, "068270.KS", 650_000.0, 0.98),  # rotate into Celltrion
+            _s(30, "005930.KS", 0.375, 1.03),    # partial take-profit
+            _s(33, "NVDA", 0.5, 1.01),
+            _b(35, "GOOGL", 380_000.0, 0.95),
+        ),
+    ),
+    ActiveGameSpec(
+        title="US Tech Momentum",
+        started_days_ago=24,
+        duration_days=60,
+        starting_balance_krw=20_000_000.0,
+        wiggle=0.03,
+        trades=(
+            _x(0, 18_000_000.0),
+            _b(0, "NVDA", 3_500_000.0, 0.93),
+            _b(1, "AVGO", 3_000_000.0, 0.90),
+            _b(1, "MSFT", 2_600_000.0, 0.98),
+            _b(2, "META", 2_400_000.0, 0.96),
+            _b(3, "TSLA", 2_300_000.0, 1.08),
+            _b(5, "AMZN", 1_900_000.0, 0.94),
+            _b(8, "AMD", 1_900_000.0, 0.87),
+            _x(12, 1_500_000.0),
+            _s(14, "TSLA", 1.0, 0.95),           # stop-loss
+            _b(15, "GOOGL", 1_400_000.0, 0.97),
+            _s(20, "AMD", 0.5, 1.02),            # trim the winner
+            _b(21, "NVDA", 1_000_000.0, 0.98),
+        ),
+    ),
+    ActiveGameSpec(
+        title="Korea Dividend Value",
+        started_days_ago=63,
+        duration_days=120,
+        starting_balance_krw=15_000_000.0,
+        wiggle=0.012,
+        trades=(
+            _b(0, "105560.KS", 2_400_000.0, 0.91),
+            _b(0, "055550.KS", 2_200_000.0, 0.89),
+            _b(2, "033780.KS", 1_700_000.0, 0.98),
+            _b(3, "017670.KS", 1_600_000.0, 0.95),
+            _b(6, "000270.KS", 1_300_000.0, 0.86),
+            _b(10, "000810.KS", 1_450_000.0, 0.88),
+            _b(14, "015760.KS", 1_000_000.0, 0.93),
+            _b(30, "086790.KS", 1_100_000.0, 0.95),
+            _s(48, "000270.KS", 0.34, 1.01),
+            _b(50, "005490.KS", 800_000.0, 0.97),
+        ),
+    ),
+)
 
 
 @dataclass(frozen=True)
@@ -92,19 +214,19 @@ class SnapshotPoint:
 class ClosedGameSpec:
     title: str
     status: str
-    start: datetime
+    started_days_ago: int
     duration_days: int
     starting_balance_krw: float
     round_trips: tuple[RoundTrip, ...]
     snapshots: tuple[SnapshotPoint, ...]
 
 
-# Authored dates; seed_demo shifts them together with the active games.
+# Ended games are fully realized, so they never depend on live prices.
 _CLOSED_GAMES = (
     ClosedGameSpec(
         title="Spring Growth Sprint",
         status="completed",
-        start=datetime(2026, 3, 16, tzinfo=timezone.utc),
+        started_days_ago=190,
         duration_days=45,
         starting_balance_krw=10_000_000.0,
         round_trips=(
@@ -124,7 +246,7 @@ _CLOSED_GAMES = (
     ClosedGameSpec(
         title="Value Rebound Test",
         status="archived",
-        start=datetime(2026, 4, 13, tzinfo=timezone.utc),
+        started_days_ago=150,
         duration_days=45,
         starting_balance_krw=8_000_000.0,
         round_trips=(
@@ -144,7 +266,7 @@ _CLOSED_GAMES = (
     ClosedGameSpec(
         title="AI & Chips Rotation",
         status="completed",
-        start=datetime(2026, 5, 5, tzinfo=timezone.utc),
+        started_days_ago=110,
         duration_days=30,
         starting_balance_krw=20_000_000.0,
         round_trips=(
@@ -164,8 +286,70 @@ _CLOSED_GAMES = (
 )
 
 
+def demo_tickers() -> list[str]:
+    tickers = {t.ticker for spec in _ACTIVE_GAMES for t in spec.trades if t.kind != "EXCHANGE"}
+    return sorted(tickers)
+
+
+def static_anchor() -> MarketAnchor:
+    return MarketAnchor(
+        quotes={t: Quote(p, p) for t, p in STATIC_ANCHOR_PRICES.items()},
+        exchange_rate=STATIC_EXCHANGE_RATE,
+        live=False,
+    )
+
+
+def _valid_price(value) -> bool:
+    return isinstance(value, (int, float)) and math.isfinite(value) and value > 0
+
+
+def load_market_anchor(timeout: float = QUOTE_TIMEOUT_SECONDS) -> MarketAnchor:
+    """Fetch current/previous closes for the demo tickers in one batch.
+
+    Bounded by `timeout` so a slow Yahoo can't hold up startup; any ticker
+    that doesn't come back keeps its static anchor.
+    """
+    from app.services.market_data_provider import fetch_market_closes, get_exchange_rate
+
+    def _fetch():
+        return fetch_market_closes(demo_tickers()), get_exchange_rate()
+
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        closes, rate = pool.submit(_fetch).result(timeout=timeout)
+    except (FutureTimeout, Exception) as exc:  # noqa: BLE001 - startup must not fail
+        logger.warning("Demo seed using static prices: %s", exc or "quote timeout")
+        return static_anchor()
+    finally:
+        pool.shutdown(wait=False)
+
+    fallback = static_anchor()
+    quotes = dict(fallback.quotes)
+    live_count = 0
+    for ticker, pair in (closes or {}).items():
+        current, previous = pair
+        if ticker in quotes and _valid_price(current) and _valid_price(previous):
+            quotes[ticker] = Quote(float(current), float(previous))
+            live_count += 1
+    if not _valid_price(rate):
+        rate = fallback.exchange_rate
+    logger.info("Demo seed priced %d/%d tickers live", live_count, len(demo_tickers()))
+    return MarketAnchor(quotes=quotes, exchange_rate=float(rate), live=live_count > 0)
+
+
 def _name_for(ticker: str) -> str:
     return KR_STOCK_NAMES_EN.get(ticker) or US_STOCK_NAMES_EN.get(ticker) or ticker
+
+
+def _is_kr(ticker: str) -> bool:
+    return ticker.endswith(".KS")
+
+
+def _round_price(ticker: str, price: float) -> float:
+    if _is_kr(ticker):
+        step = 50.0 if price < 100_000 else 100.0
+        return max(step, round(price / step) * step)
+    return round(price, 2)
 
 
 def _reset_demo_rows(db: Session, user_id: int) -> None:
@@ -174,6 +358,170 @@ def _reset_demo_rows(db: Session, user_id: int) -> None:
     for model in (PortfolioSnapshot, Transaction, Holding, Watchlist):
         db.query(model).filter(model.user_id == user_id).delete(synchronize_session=False)
     db.query(GameSession).filter(GameSession.user_id == user_id).delete(synchronize_session=False)
+
+
+def _ticker_phase(ticker: str) -> float:
+    return sum(ord(c) for c in ticker) % 628 / 100.0
+
+
+def _price_path(spec: ActiveGameSpec, ticker: str, quote: Quote) -> dict[int, float]:
+    """Daily price for `ticker` from its first trade through yesterday.
+
+    The path passes exactly through every fill price and ends at the previous
+    close yesterday; between those points it interpolates with a small,
+    deterministic wobble that is zero at each waypoint.
+    """
+    last_day = spec.started_days_ago - 1
+    points: dict[int, float] = {}
+    for trade in spec.trades:
+        if trade.ticker == ticker:
+            points[trade.day] = trade.ratio * quote.current
+    points[last_day] = quote.previous
+    days = sorted(points)
+    phase = _ticker_phase(ticker)
+    path: dict[int, float] = {}
+    for left, right in zip(days, days[1:]):
+        for day in range(left, right + 1):
+            t = (day - left) / (right - left)
+            base = points[left] + (points[right] - points[left]) * t
+            wobble = spec.wiggle * math.sin(math.pi * t) * math.sin(day * 1.3 + phase)
+            path[day] = base * (1 + wobble)
+    if len(days) == 1:
+        path[days[0]] = points[days[0]]
+    return path
+
+
+def _build_active_game(
+    db: Session,
+    user: User,
+    spec: ActiveGameSpec,
+    today: datetime,
+    anchor: MarketAnchor,
+) -> GameSession:
+    """Replay `spec` into a session, holdings, transactions and one snapshot
+    per day. Raises ValueError if the prices would overdraw either currency."""
+    start = today - timedelta(days=spec.started_days_ago)
+    rate = anchor.exchange_rate
+    last_day = spec.started_days_ago - 1
+    if any(trade.day >= last_day for trade in spec.trades):
+        raise ValueError(f"{spec.title}: trades must end before yesterday")
+
+    session = GameSession(
+        user_id=user.id,
+        title=spec.title,
+        status="active",
+        starting_balance_krw=spec.starting_balance_krw,
+        starting_balance_usd=0.0,
+        cash_krw=spec.starting_balance_krw,
+        cash_usd=0.0,
+        duration_days=spec.duration_days,
+        start_date=start,
+        end_date=start + timedelta(days=spec.duration_days),
+        is_active=True,
+        created_at=start,
+        updated_at=start + timedelta(days=max(t.day for t in spec.trades), hours=20),
+    )
+    db.add(session)
+    db.flush()
+
+    paths = {
+        ticker: _price_path(spec, ticker, anchor.quotes[ticker])
+        for ticker in {t.ticker for t in spec.trades if t.kind != "EXCHANGE"}
+    }
+    positions: dict[str, list[float]] = {}   # ticker -> [quantity, avg_price]
+    trades_by_day: dict[int, list[Trade]] = {}
+    for trade in spec.trades:
+        trades_by_day.setdefault(trade.day, []).append(trade)
+
+    cash_krw, cash_usd = spec.starting_balance_krw, 0.0
+    for day in range(spec.started_days_ago):
+        for index, trade in enumerate(trades_by_day.get(day, [])):
+            if trade.kind == "EXCHANGE":
+                stamp = start + timedelta(days=day, minutes=30 + index)
+                converted = round(trade.budget / rate, 2)
+                cash_krw -= trade.budget
+                cash_usd += converted
+                db.add(Transaction(
+                    user_id=user.id, game_session_id=session.id,
+                    ticker="KRW/USD", name="Currency Exchange", market="FX",
+                    transaction_type="EXCHANGE", quantity=1, price=rate,
+                    currency="KRW", sector="Currency", industry="Foreign Exchange",
+                    total_amount=trade.budget, realized_pnl=0.0, created_at=stamp,
+                ))
+                continue
+
+            kr = _is_kr(trade.ticker)
+            # KR orders inside Seoul hours, US orders inside New York hours.
+            stamp = start + timedelta(days=day, hours=(1 if kr else 15) + index % 5, minutes=7 * index % 60)
+            price = _round_price(trade.ticker, anchor.quotes[trade.ticker].current * trade.ratio)
+            pos = positions.setdefault(trade.ticker, [0.0, 0.0])
+            if trade.kind == "BUY":
+                wanted = max(1, int(trade.budget / (price * (1.0 if kr else rate))))
+                quantity = min(wanted, int((cash_krw if kr else cash_usd) / price))
+            else:
+                quantity = min(pos[0], max(1, round(pos[0] * trade.fraction)))
+            if quantity <= 0:
+                continue  # a share costs more than this game can spend: skip it
+            total = round(price * quantity, 2)
+            realized = 0.0
+            if trade.kind == "BUY":
+                pos[1] = (pos[1] * pos[0] + total) / (pos[0] + quantity)
+                pos[0] += quantity
+                if kr:
+                    cash_krw -= total
+                else:
+                    cash_usd -= total
+            else:
+                realized = round((price - pos[1]) * quantity, 2)
+                pos[0] -= quantity
+                if kr:
+                    cash_krw += total
+                else:
+                    cash_usd += total
+            if cash_krw < 0 or cash_usd < 0:
+                raise ValueError(f"{spec.title}: cash overdrawn on day {day}")
+
+            sector, industry = STATIC_FUNDAMENTALS.get(trade.ticker, (None, None))
+            db.add(Transaction(
+                user_id=user.id, game_session_id=session.id,
+                ticker=trade.ticker, name=_name_for(trade.ticker),
+                market="KRX" if kr else "US", transaction_type=trade.kind,
+                quantity=quantity, price=price, currency="KRW" if kr else "USD",
+                sector=sector, industry=industry, total_amount=total,
+                realized_pnl=realized, created_at=stamp,
+            ))
+
+        # End-of-day snapshot, after the US close.
+        holdings_value = sum(
+            qty * paths[ticker][day] * (1.0 if _is_kr(ticker) else rate)
+            for ticker, (qty, _) in positions.items()
+            if qty > 0
+        )
+        db.add(PortfolioSnapshot(
+            user_id=user.id, game_session_id=session.id,
+            total_value_krw=round(cash_krw + cash_usd * rate + holdings_value, 2),
+            total_holdings_value_krw=round(holdings_value, 2),
+            cash_krw=round(cash_krw, 2), cash_usd=round(cash_usd, 2),
+            exchange_rate=rate,
+            created_at=start + timedelta(days=day, hours=21, minutes=30),
+        ))
+
+    for ticker, (qty, avg_price) in sorted(positions.items()):
+        if qty <= 0:
+            continue
+        kr = _is_kr(ticker)
+        sector, industry = STATIC_FUNDAMENTALS.get(ticker, (None, None))
+        db.add(Holding(
+            user_id=user.id, game_session_id=session.id,
+            ticker=ticker, name=_name_for(ticker), market="KRX" if kr else "US",
+            sector=sector, industry=industry, quantity=qty,
+            avg_price=round(avg_price, 2 if not kr else 0),
+            currency="KRW" if kr else "USD",
+        ))
+
+    session.cash_krw = round(cash_krw, 2)
+    session.cash_usd = round(cash_usd, 2)
+    return session
 
 
 def _add_equity_transaction(
@@ -188,7 +536,7 @@ def _add_equity_transaction(
     created_at: datetime,
     realized_pnl: float = 0.0,
 ) -> None:
-    market = "KRX" if ticker.endswith(".KS") else "US"
+    market = "KRX" if _is_kr(ticker) else "US"
     currency = "KRW" if market == "KRX" else "USD"
     sector, industry = STATIC_FUNDAMENTALS.get(ticker, (None, None))
     db.add(Transaction(
@@ -209,119 +557,6 @@ def _add_equity_transaction(
     ))
 
 
-def _seed_dividend_game(db: Session, user: User, shift: timedelta) -> None:
-    """Add a smaller active game with a conservative KR/US mix."""
-    start = datetime(2026, 6, 15, tzinfo=timezone.utc) + shift
-    starting_balance = 5_000_000.0
-    session = GameSession(
-        user_id=user.id,
-        title="Dividend & Quality",
-        status="active",
-        starting_balance_krw=starting_balance,
-        starting_balance_usd=0.0,
-        cash_krw=1_775_000.0,
-        cash_usd=412.0,
-        duration_days=90,
-        start_date=start,
-        end_date=start + timedelta(days=90),
-        is_active=True,
-        created_at=start,
-        updated_at=start + timedelta(days=29, hours=8),
-    )
-    db.add(session)
-    db.flush()
-
-    db.add(Transaction(
-        user_id=user.id,
-        game_session_id=session.id,
-        ticker="KRW/USD",
-        name="Currency Exchange",
-        market="FX",
-        transaction_type="EXCHANGE",
-        quantity=1,
-        price=SEED_RATE,
-        currency="KRW",
-        sector="Currency",
-        industry="Foreign Exchange",
-        total_amount=2_100_000.0,
-        realized_pnl=0.0,
-        created_at=start + timedelta(hours=2),
-    ))
-
-    active_trades = (
-        ("BUY", "KO", 4, 72.0, 1, 0.0),
-        ("BUY", "V", 2, 350.0, 2, 0.0),
-        ("BUY", "105560.KS", 15, 115_000.0, 3, 0.0),
-        ("SELL", "105560.KS", 5, 120_000.0, 22, 25_000.0),
-    )
-    for kind, ticker, quantity, price, day, realized_pnl in active_trades:
-        _add_equity_transaction(
-            db,
-            user,
-            session,
-            kind=kind,
-            ticker=ticker,
-            quantity=quantity,
-            price=price,
-            realized_pnl=realized_pnl,
-            created_at=start + timedelta(days=day, hours=5),
-        )
-
-    for ticker, quantity, avg_price in (
-        ("KO", 4, 72.0),
-        ("V", 2, 350.0),
-        ("105560.KS", 10, 115_000.0),
-    ):
-        market = "KRX" if ticker.endswith(".KS") else "US"
-        sector, industry = STATIC_FUNDAMENTALS.get(ticker, (None, None))
-        db.add(Holding(
-            user_id=user.id,
-            game_session_id=session.id,
-            ticker=ticker,
-            name=_name_for(ticker),
-            market=market,
-            sector=sector,
-            industry=industry,
-            quantity=quantity,
-            avg_price=avg_price,
-            currency="KRW" if market == "KRX" else "USD",
-        ))
-
-    snapshot_values = (
-        (0, 5_000_000.0),
-        (6, 4_960_000.0),
-        (12, 5_015_000.0),
-        (18, 5_070_000.0),
-        (24, 5_045_000.0),
-        (29, 5_090_000.0),
-    )
-    for day, total_value in snapshot_values:
-        cash_krw = starting_balance
-        cash_usd = 0.0
-        if day >= 0:
-            cash_krw -= 2_100_000.0
-            cash_usd += 1_400.0
-        if day >= 1:
-            cash_usd -= 288.0
-        if day >= 2:
-            cash_usd -= 700.0
-        if day >= 3:
-            cash_krw -= 1_725_000.0
-        if day >= 22:
-            cash_krw += 600_000.0
-        holdings_value = total_value - cash_krw - (cash_usd * SEED_RATE)
-        db.add(PortfolioSnapshot(
-            user_id=user.id,
-            game_session_id=session.id,
-            total_value_krw=total_value,
-            total_holdings_value_krw=round(holdings_value, 2),
-            cash_krw=round(cash_krw, 2),
-            cash_usd=round(cash_usd, 2),
-            exchange_rate=SEED_RATE,
-            created_at=start + timedelta(days=day, hours=8),
-        ))
-
-
 def _cash_after_closed_trades(
     starting_balance: float,
     round_trips: tuple[RoundTrip, ...],
@@ -336,8 +571,8 @@ def _cash_after_closed_trades(
     return round(cash, 2)
 
 
-def _seed_closed_game(db: Session, user: User, spec: ClosedGameSpec, shift: timedelta) -> None:
-    start = spec.start + shift
+def _seed_closed_game(db: Session, user: User, spec: ClosedGameSpec, today: datetime) -> None:
+    start = today - timedelta(days=spec.started_days_ago)
     duration_days = spec.duration_days
     starting_balance = spec.starting_balance_krw
     round_trips = spec.round_trips
@@ -372,23 +607,13 @@ def _seed_closed_game(db: Session, user: User, spec: ClosedGameSpec, shift: time
 
     for trade in round_trips:
         _add_equity_transaction(
-            db,
-            user,
-            session,
-            kind="BUY",
-            ticker=trade.ticker,
-            quantity=trade.quantity,
-            price=trade.buy_price,
+            db, user, session, kind="BUY", ticker=trade.ticker,
+            quantity=trade.quantity, price=trade.buy_price,
             created_at=start + timedelta(days=trade.buy_day, hours=5),
         )
         _add_equity_transaction(
-            db,
-            user,
-            session,
-            kind="SELL",
-            ticker=trade.ticker,
-            quantity=trade.quantity,
-            price=trade.sell_price,
+            db, user, session, kind="SELL", ticker=trade.ticker,
+            quantity=trade.quantity, price=trade.sell_price,
             realized_pnl=(trade.sell_price - trade.buy_price) * trade.quantity,
             created_at=start + timedelta(days=trade.sell_day, hours=5),
         )
@@ -403,169 +628,75 @@ def _seed_closed_game(db: Session, user: User, spec: ClosedGameSpec, shift: time
             total_holdings_value_krw=round(total_value - cash_krw, 2),
             cash_krw=cash_krw,
             cash_usd=0.0,
-            exchange_rate=SEED_RATE,
+            exchange_rate=STATIC_EXCHANGE_RATE,
             created_at=start + timedelta(days=point.day, hours=8),
         ))
 
 
-def _seed_showcase_games(db: Session, user: User, shift: timedelta) -> None:
-    _seed_dividend_game(db, user, shift)
+def _seed_all(db: Session, user: User, today: datetime, anchor: MarketAnchor) -> GameSession:
+    primary = None
+    for spec in _ACTIVE_GAMES:
+        session = _build_active_game(db, user, spec, today, anchor)
+        if spec.title == PRIMARY_TITLE:
+            primary = session
     for spec in _CLOSED_GAMES:
-        _seed_closed_game(db, user, spec, shift)
+        _seed_closed_game(db, user, spec, today)
+    for ticker, market in _WATCHLIST:
+        db.add(Watchlist(user_id=user.id, ticker=ticker, name=_name_for(ticker), market=market))
+    return primary
 
 
-def seed_demo(db: Session, now: datetime | None = None) -> bool:
-    """Create or reset the public demo account to its baseline. Runs on every
-    boot; returns True when the demo state was (re)built."""
-    today = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
-    shift = today - AUTHORED_AS_OF
-    start = PRIMARY_START + shift
-
+def _rebuild(db: Session, today: datetime, anchor: MarketAnchor) -> None:
+    first_start = today - timedelta(days=max(s.started_days_ago for s in _CLOSED_GAMES))
     user = db.query(User).filter(User.username == DEMO_USERNAME).first()
     if user is None:
         user = User(
             username=DEMO_USERNAME,
             hashed_password=hash_password(DEMO_PASSWORD),
-            created_at=start,
+            created_at=first_start,
         )
         db.add(user)
         db.flush()  # assign user.id
     else:
         _reset_demo_rows(db, user.id)
 
-    session = GameSession(
-        user_id=user.id,
-        title="Demo Portfolio",
-        status="active",
-        starting_balance_krw=STARTING_BALANCE_KRW,
-        starting_balance_usd=0.0,
-        cash_krw=STARTING_BALANCE_KRW,
-        cash_usd=0.0,
-        duration_days=DURATION_DAYS,
-        start_date=start,
-        end_date=start + timedelta(days=DURATION_DAYS),
-        is_active=True,
-        created_at=start,
-    )
-    db.add(session)
-    db.flush()  # assign session.id
-
-    # Replay the timeline: mutate session cash, build holdings + transactions.
-    holdings: dict[str, Holding] = {}
-    for event in _TIMELINE:
-        kind, day = event[0], event[1]
-        stamp = start + timedelta(days=day, hours=5)
-        if kind == "EXCHANGE":
-            amount_krw = event[2]
-            converted = round(amount_krw / SEED_RATE, 2)
-            session.cash_krw -= amount_krw
-            session.cash_usd += converted
-            db.add(Transaction(
-                user_id=user.id, game_session_id=session.id,
-                ticker="KRW/USD", name="Currency Exchange", market="FX",
-                transaction_type="EXCHANGE", quantity=1, price=SEED_RATE,
-                currency="KRW", sector="Currency", industry="Foreign Exchange",
-                total_amount=amount_krw, realized_pnl=0.0, created_at=stamp,
-            ))
-            continue
-
-        _, _, ticker, market, currency, quantity, price = event
-        sector, industry = STATIC_FUNDAMENTALS.get(ticker, (None, None))
-        name = _name_for(ticker)
-        total = round(price * quantity, 2)
-
-        if kind == "BUY":
-            if currency == "KRW":
-                session.cash_krw -= total
-            else:
-                session.cash_usd -= total
-            h = holdings.get(ticker)
-            if h is None:
-                h = Holding(
-                    user_id=user.id, game_session_id=session.id,
-                    ticker=ticker, name=name, market=market, sector=sector,
-                    industry=industry, quantity=quantity, avg_price=price,
-                    currency=currency,
-                )
-                holdings[ticker] = h
-                db.add(h)
-            else:
-                new_qty = h.quantity + quantity
-                h.avg_price = (h.avg_price * h.quantity + total) / new_qty
-                h.quantity = new_qty
-            realized = 0.0
-        else:  # SELL
-            h = holdings[ticker]
-            realized = round((price - h.avg_price) * quantity, 2)
-            h.quantity -= quantity
-            if currency == "KRW":
-                session.cash_krw += total
-            else:
-                session.cash_usd += total
-
-        db.add(Transaction(
-            user_id=user.id, game_session_id=session.id,
-            ticker=ticker, name=name, market=market,
-            transaction_type=kind, quantity=quantity, price=price,
-            currency=currency, sector=sector, industry=industry,
-            total_amount=total, realized_pnl=realized, created_at=stamp,
-        ))
-
-    session.cash_krw = round(session.cash_krw, 2)
-    session.cash_usd = round(session.cash_usd, 2)
-
+    primary = _seed_all(db, user, today, anchor)
     # Legacy mirror for old routes that still read User.balance_*.
-    user.balance_krw = session.cash_krw
-    user.balance_usd = session.cash_usd
+    user.balance_krw = primary.cash_krw
+    user.balance_usd = primary.cash_usd
 
-    # Synthetic daily snapshots: replay cash state per day, value holdings at
-    # cost basis times a fixed drift so the charts have a believable series.
-    for day in range(BACKDATE_DAYS + 1):
-        cash_krw, cash_usd = STARTING_BALANCE_KRW, 0.0
-        basis_krw = 0.0
-        positions: dict[str, list[float]] = {}  # ticker -> [qty, avg, krw?]
-        for event in _TIMELINE:
-            if event[1] > day:
-                continue
-            if event[0] == "EXCHANGE":
-                cash_krw -= event[2]
-                cash_usd += round(event[2] / SEED_RATE, 2)
-                continue
-            kind, _, ticker, _, currency, quantity, price = event
-            fx = 1.0 if currency == "KRW" else SEED_RATE
-            if kind == "BUY":
-                if currency == "KRW":
-                    cash_krw -= price * quantity
-                else:
-                    cash_usd -= price * quantity
-                pos = positions.setdefault(ticker, [0.0, 0.0, fx])
-                pos[1] = (pos[1] * pos[0] + price * quantity) / (pos[0] + quantity)
-                pos[0] += quantity
-            else:
-                pos = positions[ticker]
-                pos[0] -= quantity
-                if currency == "KRW":
-                    cash_krw += price * quantity
-                else:
-                    cash_usd += price * quantity
-        basis_krw = sum(qty * avg * fx for qty, avg, fx in positions.values())
-        holdings_value = round(basis_krw * (1 + _DRIFT[min(day, len(_DRIFT) - 1)]), 2)
-        db.add(PortfolioSnapshot(
-            user_id=user.id, game_session_id=session.id,
-            total_value_krw=round(cash_krw + cash_usd * SEED_RATE + holdings_value, 2),
-            total_holdings_value_krw=holdings_value,
-            cash_krw=round(cash_krw, 2), cash_usd=round(cash_usd, 2),
-            exchange_rate=SEED_RATE,
-            created_at=start + timedelta(days=day, hours=8),
-        ))
 
-    _seed_showcase_games(db, user, shift)
+def seed_demo(
+    db: Session,
+    now: datetime | None = None,
+    anchor: MarketAnchor | None = None,
+) -> bool:
+    """Create or reset the public demo account to its baseline. Runs on every
+    boot; returns True when the demo state was (re)built.
 
-    for ticker, market in _WATCHLIST:
-        db.add(Watchlist(user_id=user.id, ticker=ticker, name=_name_for(ticker), market=market))
+    `anchor` supplies the prices; without one the static anchors are used, so
+    tests and offline boots stay deterministic.
+    """
+    today = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    anchor = anchor or static_anchor()
+    try:
+        _rebuild(db, today, anchor)
+    except ValueError as exc:
+        db.rollback()
+        if not anchor.live:
+            raise
+        # A live price moved far enough to overdraw a game's cash: fall back
+        # to the static anchors, which the tests prove are consistent.
+        logger.warning("Demo seed falling back to static prices: %s", exc)
+        anchor = static_anchor()
+        _rebuild(db, today, anchor)
 
     db.commit()
-    logger.info("Demo account '%s' reset to multi-game showcase baseline", DEMO_USERNAME)
+    logger.info(
+        "Demo account '%s' reset to showcase baseline (%s prices)",
+        DEMO_USERNAME,
+        "live" if anchor.live else "static",
+    )
     return True
