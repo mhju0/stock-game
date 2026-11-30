@@ -72,8 +72,9 @@ Done means `scripts/check.sh` prints GATE: PASS; paste the last lines.
   API paths, query identity, and trade invalidation.
 - Migrations are manual historical scripts. Rerun only for verified drift with a
   backup and explicit approval. `create_all()` does not upgrade an existing SQLite schema.
-- Backend startup resets the shared demo account. Production QA may mutate only
-  throwaway data. Keep `ENABLE_DEV_TOOLS` false/unset in production; it gates docs and fund controls.
+- Startup preserves existing demo data. Public demo access is read-only. Demo maintenance
+  sign-in requires the configured owner account. Use throwaway data for production QA writes.
+  Keep `ENABLE_DEV_TOOLS` false or unset in production to disable API docs and fund controls.
 - Keep `backend/Procfile` and `backend/render.yaml` start commands aligned:
   one worker and `MALLOC_ARENA_MAX=2`; rate limits are process-local.
 - Deployment builds require `VITE_API_URL`; its origin must also be allowed by

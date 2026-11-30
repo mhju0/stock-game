@@ -33,7 +33,7 @@ Browser/e2e checks: headless Playwright via `~/.agents/bin/heavy browser -- <cmd
 - Ended results keep saved valuations and per-currency realized P/L; show unavailable/error, never invented zeros.
 - Portfolio hooks need explicit Session/Legacy scope (API paths, query identity, invalidation).
 - Migrations are manual historical scripts: rerun only for verified drift, with backup and approval. `create_all()` does not upgrade SQLite.
-- Startup resets the shared demo account; production QA touches throwaway data only. `ENABLE_DEV_TOOLS` stays unset in production.
+- For demo maintenance and production QA rules, see docs/agent-notes.md under Project boundaries.
 - Keep Procfile and render.yaml aligned (one worker, `MALLOC_ARENA_MAX=2`). Deploy builds need `VITE_API_URL`, allowed in `vercel.json` CSP; CORS uses the sole `FRONTEND_URL`.
 - Security hardening (auth timing, rate limits, TICKER_PATTERN, CORS, /docs gating, pinned deps) must not be loosened without explicit request; see "Hardening in place" in docs/agent-notes.md.
 - Accepted-not-planned items (JWT revocation, RLS, money as floats, etc.): raise them, don't fix silently (docs/DECISIONS.md, 2026-11-14).
