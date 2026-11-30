@@ -986,8 +986,9 @@ runs slowly. Daily snapshots run from each game's start through yesterday and pa
 fill price. Yesterday's snapshot uses the raw equity closes and exchange rate through that date. This carries
 Friday's close through the weekend and lets the first daily change after a boot reflect price
 moves since the saved day when all held tickers have live quotes. Buys never spend more than
-the cash on hand. Any quote still missing uses a static anchor dated 2026-11-27, so a daily
-comparison can diverge if that ticker's live price later becomes available. If the live build
+the cash on hand. Any equity quote still missing uses a static anchor dated 2026-11-27, so a daily
+comparison can diverge if that ticker's live price later becomes available. Missing FX uses
+the same default rate as the live valuation API. If the live build
 fails, the static build replaces it. Tests stay offline and use the static anchors.
 
 This supersedes the fixed cost bases and `SEED_RATE` of the 2026-11-12 "Demo dates follow the

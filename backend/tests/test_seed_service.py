@@ -499,7 +499,8 @@ def test_live_equity_quotes_survive_a_slow_fx_quote(monkeypatch):
 
     assert anchor.live
     assert anchor.quotes["NVDA"] == Quote(200.0, 190.0)
-    assert anchor.exchange_rate == static_anchor().exchange_rate
+    assert anchor.exchange_rate == market_data_provider.DEFAULT_EXCHANGE_RATE
+    assert anchor.previous_exchange_rate == market_data_provider.DEFAULT_EXCHANGE_RATE
 
 
 def test_load_market_anchor_skips_quotes_when_startup_budget_is_exhausted(monkeypatch):

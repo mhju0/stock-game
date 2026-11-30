@@ -204,6 +204,15 @@ class TestMarketBatch:
         ) == {"AAPL": (110.0, 110.0), "005930.KS": (230.0, 220.0)}
         assert provider_fake.download_calls[-1][1]["auto_adjust"] is False
 
+    def test_snapshot_baseline_rejects_a_quote_without_a_saved_day_close(self, provider_fake):
+        frame = batch_frame({"AAPL": [float("nan"), 110.0], "005930.KS": [220.0, 230.0]})
+        frame.index = pd.to_datetime(["2026-11-27", "2026-11-30"])
+        provider_fake.download_result = frame
+
+        assert market_data_provider.fetch_market_closes(
+            ["AAPL", "005930.KS"], previous_through=date(2026, 11, 29),
+        ) == {"005930.KS": (230.0, 220.0)}
+
     def test_unfinished_latest_row_still_yields_a_real_previous_close(self, provider_fake, monkeypatch):
         # Yahoo can return the newest daily row as NaN. A two-day window then
         # holds one usable close, and the change collapsed to zero.

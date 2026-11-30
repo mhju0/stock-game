@@ -210,6 +210,8 @@ def _close_pair(closes, previous_through: date | None) -> tuple[float, float] | 
         closes.iloc[:-1] if previous_through is None
         else closes[closes.index.date <= previous_through]
     )
+    if previous_through is not None and prior.empty:
+        return None
     previous = float(prior.iloc[-1]) if not prior.empty else current
     return (current, previous) if all(math.isfinite(v) and v > 0 for v in (current, previous)) else None
 

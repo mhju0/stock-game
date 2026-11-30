@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 from app.models import User, Holding, Transaction, GameSession, PortfolioSnapshot, Watchlist
 from app.auth import hash_password
 from app.services.game_session_service import get_current_session
+from app.services.market_data_provider import DEFAULT_EXCHANGE_RATE
 from app.services.stock_service import (
     KR_STOCK_NAMES_EN,
     US_STOCK_NAMES_EN,
@@ -297,8 +298,8 @@ def demo_tickers() -> list[str]:
 def static_anchor() -> MarketAnchor:
     return MarketAnchor(
         quotes={t: Quote(p, p) for t, p in STATIC_ANCHOR_PRICES.items()},
-        exchange_rate=STATIC_EXCHANGE_RATE,
-        previous_exchange_rate=STATIC_EXCHANGE_RATE,
+        exchange_rate=DEFAULT_EXCHANGE_RATE,
+        previous_exchange_rate=DEFAULT_EXCHANGE_RATE,
         live=False,
     )
 
@@ -372,8 +373,8 @@ def load_market_anchor(
     logger.info("Demo seed priced %d/%d tickers live", len(live_quotes), len(tickers))
     return MarketAnchor(
         quotes={**fallback.quotes, **live_quotes},
-        exchange_rate=float(rate),
-        previous_exchange_rate=float(previous_rate),
+        exchange_rate=round(float(rate), 2),
+        previous_exchange_rate=round(float(previous_rate), 2),
         live=bool(live_quotes) or fx is not None,
     )
 
