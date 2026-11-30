@@ -21,7 +21,7 @@ function Market() {
   useEffect(() => {
     let current = true
     let retryTimer
-    const deadline = Date.now() + RANKING_REFRESH_WAIT_MS
+    let refreshDeadline
     setLoading(true);
     setError("");
 
@@ -33,8 +33,10 @@ function Market() {
       if (!current) return
       const delay = retries === 0 ? 1500 : 3000
       const inProgress = failure?.message === 'Market ranking refresh is in progress'
+      const now = Date.now()
+      if (inProgress) refreshDeadline ??= now + RANKING_REFRESH_WAIT_MS
       if (failure?.status === 503 && failure.message !== 'Market ranking is temporarily unavailable' &&
-          (inProgress ? Date.now() + delay < deadline : retries < 2)) {
+          (inProgress ? now + delay < refreshDeadline : retries < 2)) {
         retryTimer = setTimeout(() => fetchRanking(retries + 1), delay)
         return
       }

@@ -656,12 +656,15 @@ test('shows all 100 ranked stocks independently in both markets on mobile', asyn
   await seedAuthenticatedUser(page)
   await page.setViewportSize({ width: 390, height: 844 })
   let krRequests = 0
-  await page.route('**/market/popular/*', (route) => {
+  await page.route('**/market/popular/*', async (route) => {
     const kr = route.request().url().endsWith('/KR')
     if (kr) {
       krRequests += 1
       if (krRequests === 1) {
         return route.fulfill({ status: 503, body: 'Service Unavailable' })
+      }
+      if (krRequests === 2) {
+        await page.clock.setFixedTime(new Date('2026-08-31T00:00:59Z'))
       }
       if (krRequests <= 3) {
         return route.fulfill({ status: 503, json: { detail: 'Market ranking refresh is in progress' } })
