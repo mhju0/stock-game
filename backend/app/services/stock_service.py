@@ -358,18 +358,21 @@ def get_stock_info(ticker: str) -> dict | None:
         result["price"] = get_stock_price(ticker)
         return result
 
-    # FALLBACK: .info failed — build from local name dicts + .history() price
-    if not is_kr and ticker not in US_STOCK_NAMES_EN:
+    # A ranked listing has already been verified against the supported exchanges.
+    from app.services.popular_market_service import get_ranked_stock_name
+
+    ranked_name = get_ranked_stock_name("KR" if is_kr else "US", ticker)
+    if not is_kr and ticker not in US_STOCK_NAMES_EN and not ranked_name:
         return None
     price = get_stock_price(ticker)
     if price is None:
         return None
 
     if is_kr:
-        ko_name = next((name for name, t in KOREAN_STOCKS.items() if t == ticker), ticker)
+        ko_name = next((name for name, t in KOREAN_STOCKS.items() if t == ticker), ranked_name or ticker)
         en_name = KR_STOCK_NAMES_EN.get(ticker, ko_name)
     else:
-        en_name = US_STOCK_NAMES_EN.get(ticker, ticker)
+        en_name = US_STOCK_NAMES_EN.get(ticker, ranked_name or ticker)
         ko_name = US_STOCK_NAMES_KO.get(ticker, en_name)
 
     result = {

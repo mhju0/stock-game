@@ -8,6 +8,7 @@ import { SessionPortfolioScope } from "./query/portfolioScope";
 import { gamePath, getSessionIdFromPath, sessionStatusLabelKey } from "./sessionRoutes";
 import ErrorBoundary from "./components/ErrorBoundary";
 import BrandMark from "./components/BrandMark";
+import DemoAccess from "./components/DemoAccess";
 import ThemeToggle from "./components/ThemeToggle";
 import "./App.css";
 
@@ -235,6 +236,7 @@ function AppLayout() {
         </header>
 
         <main id="main-content" className="main" tabIndex={-1}>
+          <DemoAccess />
           <ErrorBoundary key={location.pathname}>
             <Suspense fallback={<RouteLoading />}>
               <div className="route-stage" key={location.pathname}>

@@ -267,6 +267,20 @@ def fetch_market_closes(candidates: list[str]) -> dict[str, tuple[float, float]]
     return result
 
 
+def fetch_market_cap_quotes(market: str, exchanges: set[str]) -> list[dict]:
+    """Return Yahoo's highest-cap equity candidates for the supported exchanges."""
+    try:
+        query = yf.EquityQuery("and", [
+            yf.EquityQuery("eq", ["region", market.lower()]),
+            yf.EquityQuery("is-in", ["exchange", *sorted(exchanges)]),
+        ])
+        result = yf.screen(query, size=250, sortField="intradaymarketcap", sortAsc=False)
+        return [quote for quote in result["quotes"] if isinstance(quote, dict)]
+    except Exception as exc:
+        logger.warning("Market-cap screener failed for %s: %s", market, exc)
+        return []
+
+
 def _is_trading_day(local_now: datetime) -> bool:
     return local_now.weekday() < 5
 

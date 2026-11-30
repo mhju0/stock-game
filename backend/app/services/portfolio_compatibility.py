@@ -2,6 +2,7 @@ from collections.abc import Iterable
 
 from sqlalchemy.orm import Session
 
+from app.auth import DEMO_USERNAME
 from app.models import GameSession, Holding, PortfolioSnapshot, Transaction, User
 from app.services.game_session_service import (
     ensure_session_cash_initialized,
@@ -17,6 +18,8 @@ def ensure_session_cash_for_read(
     user: User,
 ) -> GameSession:
     needs_commit = session.cash_krw is None or session.cash_usd is None
+    if needs_commit and user.username == DEMO_USERNAME:
+        return ensure_session_cash_initialized(session, user)
     if needs_commit:
         user = lock_user_for_mutation(db, user.id)
         session = get_owned_session(db, user, session.id, for_update=True)

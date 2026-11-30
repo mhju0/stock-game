@@ -1,0 +1,174 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from threading import Event
+
+import pytest
+
+from app.services import popular_market_service as market_service
+from app.services import stock_service
+
+
+def quotes(at, *, market="US"):
+    currency, exchange = ("USD", "NMS") if market == "US" else ("KRW", "KSC")
+    return [
+        {
+            "symbol": f"S{i}" if market == "US" else f"{i:06d}.KS",
+            "longName": f"Company {i}",
+            "quoteType": "EQUITY",
+            "exchange": exchange,
+            "currency": currency,
+            "marketCap": (i + 1) * 1000,
+            "regularMarketPrice": 100.0,
+            "regularMarketChangePercent": 1.5,
+            "regularMarketTime": int(at.timestamp()),
+        }
+        for i in range(120)
+    ]
+
+
+def test_popular_api_returns_100_ranked_listings_per_market(client, monkeypatch):
+    now = datetime.now(timezone.utc)
+    rows = {market: quotes(now, market=market) for market in ("US", "KR")}
+    rows["US"] += [
+        {**rows["US"][-1], "symbol": "OTHER"},
+        {**rows["US"][-1], "symbol": "OTC", "exchange": "PNK", "marketCap": 123456789},
+    ]
+    monkeypatch.setattr(market_service, "_rankings", {m: market_service.MarketRanking() for m in rows})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda market, _: rows[market])
+
+    for market, currency in (("US", "USD"), ("KR", "KRW")):
+        response = client.get(f"/market/popular/{market}")
+        assert response.status_code == 200
+        stocks = response.json()["stocks"]
+        assert len(stocks) == len({row["ticker"] for row in stocks}) == 100
+        assert [row["rank"] for row in stocks] == list(range(1, 101))
+        assert [row["market_cap"] for row in stocks] == sorted(
+            (row["market_cap"] for row in stocks), reverse=True,
+        )
+        assert {row["currency"] for row in stocks} == {currency}
+        assert "OTC" not in {row["ticker"] for row in stocks}
+        assert sum(row["name"] == "Company 119" for row in stocks) == 1
+
+
+def test_us_cache_refreshes_after_local_close_and_reuses_last_good_list(monkeypatch):
+    # Daylight saving puts 16:15 ET at 20:15 UTC in June.
+    friday = datetime(2026, 6, 26, 20, 1, tzinfo=timezone.utc)
+    monday_before_close = datetime(2026, 6, 29, 19, 59, tzinfo=timezone.utc)
+    monday_after_close = datetime(2026, 6, 29, 20, 20, tzinfo=timezone.utc)
+    calls = []
+    monday = quotes(monday_after_close)
+
+    def provider(market, _):
+        calls.append(market)
+        return {1: quotes(friday), 2: monday[:1], 3: monday}.get(len(calls))
+
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", provider)
+    first = market_service.get_popular_market("US", now=friday.replace(minute=20))
+    assert market_service.get_popular_market("US", now=monday_before_close) is first
+    assert market_service.get_popular_market("US", now=monday_after_close) is first
+    assert market_service.get_popular_market("US", now=monday_after_close.replace(second=30)) is first
+    latest = market_service.get_popular_market("US", now=monday_after_close.replace(minute=40))
+    assert latest["as_of"] == monday_after_close.isoformat()
+    assert calls == ["US", "US", "US"]
+
+
+def test_ranked_us_listing_has_a_detail_fallback_when_metadata_is_down(monkeypatch):
+    now = datetime.now(timezone.utc)
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: quotes(now))
+    monkeypatch.setattr(stock_service.market_data_provider, "get_ticker_metadata", lambda _: None)
+    monkeypatch.setattr(stock_service, "get_stock_price", lambda _: 99.0)
+    monkeypatch.setattr(stock_service, "_info_cache", {})
+
+    assert market_service.get_popular_market("US", now=now)
+    stock = stock_service.get_stock_info("S119")
+    assert stock["name"] == "Company 119"
+    assert stock["price"] == 99.0
+    assert stock_service.get_stock_info("S0") is None
+
+
+def test_delayed_quotes_do_not_finish_the_session_refresh(monkeypatch):
+    monday = datetime(2026, 6, 29, 20, 20, tzinfo=timezone.utc)
+    delayed = quotes(monday.replace(hour=19, minute=50))
+    delayed[-1]["regularMarketTime"] = int(monday.replace(minute=0).timestamp())
+    confirmed = quotes(monday.replace(minute=1))
+    fetches = iter([delayed, confirmed])
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: next(fetches))
+
+    first = market_service.get_popular_market("US", now=monday)
+    assert market_service.get_popular_market("US", now=monday, require_close=True) is None
+    latest = market_service.get_popular_market("US", now=monday.replace(minute=40))
+    assert first["as_of"] == monday.replace(minute=0).isoformat()
+    assert latest["as_of"] == monday.replace(minute=1).isoformat()
+    assert market_service.get_popular_market("US", now=monday.replace(minute=45)) is latest
+
+
+def test_early_us_close_uses_the_exchange_calendar(monkeypatch):
+    # Friday after Thanksgiving closes at 13:00 ET instead of 16:00 ET.
+    early_close = datetime(2026, 11, 27, 18, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: quotes(early_close))
+
+    ranking = market_service.get_popular_market("US", now=early_close.replace(minute=20), require_close=True)
+    assert ranking["as_of"] == early_close.isoformat()
+
+
+def test_krx_closures_and_delayed_close_follow_exchange_notices():
+    at = datetime.fromisoformat
+    for holiday, preceding in (
+        ("2026-06-03T07:20:00+00:00", "2026-06-02"),
+        ("2026-07-17T07:20:00+00:00", "2026-07-16"),
+        ("2026-11-19T07:10:00+00:00", "2026-11-18"),
+    ):
+        session, _ = market_service._latest_published_close("KR", at(holiday))
+        assert session.isoformat() == preceding
+    session, close = market_service._latest_published_close("KR", at("2026-11-19T07:50:00+00:00"))
+    assert session.isoformat() == "2026-11-19"
+    assert close == at("2026-11-19T07:30:00+00:00")
+
+
+def test_quotes_indicating_active_trading_do_not_confirm_a_close(monkeypatch):
+    monday = datetime(2026, 6, 29, 20, 20, tzinfo=timezone.utc)
+    running = [{**row, "marketState": "REGULAR"} for row in quotes(monday)]
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: running)
+    assert market_service.get_popular_market("US", now=monday, require_close=True) is None
+    assert len(market_service.get_popular_market("US", now=monday)["stocks"]) == 100
+
+
+def test_other_requests_can_read_cached_ranking_during_refresh(monkeypatch):
+    friday = datetime(2026, 6, 26, 20, 20, tzinfo=timezone.utc)
+    monday = datetime(2026, 6, 29, 20, 20, tzinfo=timezone.utc)
+    started = Event()
+    release = Event()
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: quotes(friday))
+    cached = market_service.get_popular_market("US", now=friday)
+
+    def slow_provider(*args):
+        started.set()
+        assert release.wait(3)
+        return quotes(monday)
+
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", slow_provider)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        refresh = executor.submit(market_service.get_popular_market, "US", now=monday)
+        try:
+            assert started.wait(1)
+            reader = executor.submit(market_service.get_popular_market, "US", now=monday)
+            assert reader.result(timeout=1) is cached
+        finally:
+            release.set()
+        assert refresh.result()["as_of"] == monday.isoformat()
+
+
+def test_cold_concurrent_read_distinguishes_in_flight_refresh_from_failure(monkeypatch):
+    now = datetime(2026, 6, 29, 20, 20, tzinfo=timezone.utc)
+    ranking = market_service.MarketRanking()
+    monkeypatch.setattr(market_service, "_rankings", {"US": ranking})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: [])
+    with ranking.lock, pytest.raises(market_service.MarketRankingInProgress):
+        market_service.get_popular_market("US", now=now)
+    assert market_service.get_popular_market("US", now=now) is None

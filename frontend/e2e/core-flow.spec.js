@@ -54,16 +54,16 @@ const postTradeAccount = {
   balance_usd: account.balance_usd - appleHolding.current_price,
 }
 
-async function seedAuthenticatedUser(page) {
-  await page.addInitScript(() => {
+async function seedAuthenticatedUser(page, username = 'test-user') {
+  await page.addInitScript((name) => {
     const encode = (value) => btoa(JSON.stringify(value))
       .replaceAll('+', '-')
       .replaceAll('/', '_')
       .replaceAll('=', '')
-    const token = `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: '7', exp: Math.floor(Date.now() / 1000) + 3600 })}.test`
+    const token = `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: '7', username: name, exp: Math.floor(Date.now() / 1000) + 3600 })}.test`
     localStorage.setItem('stockGameToken', token)
     localStorage.setItem('lang', 'en')
-  })
+  }, username)
 }
 
 async function installApiFixture(page) {
@@ -198,8 +198,11 @@ async function installApiFixture(page) {
       return respond({ status: 'added' })
     }
     if (pathname === '/watchlist/contains') return respond({ in_watchlist: false })
-    if (pathname === '/market/top30/US') {
-      return respond([{ ...appleHolding, price: 185, change: 2.5, change_pct: 1.37 }])
+    if (pathname === '/market/popular/US') {
+      return respond({
+        as_of: '2026-08-31T20:00:00Z',
+        stocks: [{ ...appleHolding, rank: 1, market_cap: 3_000_000_000_000, price: 185, change_pct: 1.37 }],
+      })
     }
     if (pathname === '/exchange-rate') return respond({ usd_to_krw: 1_350 })
     if (pathname === '/game/sessions/101/trade/buy' && request.method() === 'POST') {
@@ -623,13 +626,69 @@ test('reloads authentication state when another tab switches account or signs ou
 
 test('recovers a different workspace after a route render error', async ({ page }) => {
   await seedAuthenticatedUser(page)
-  await page.route('**/market/top30/US', (route) => route.fulfill({
-    contentType: 'application/json', body: JSON.stringify([{ ...appleHolding, ticker: null, price: 185 }]),
+  await page.route('**/market/popular/US', (route) => route.fulfill({
+    json: { as_of: '2026-08-31T20:00:00Z', stocks: [{ ...appleHolding, ticker: null, price: 185 }] },
   }))
   await page.goto('/games/101/market')
   await expect(page.getByText('Could not load this page')).toBeVisible()
   await page.locator('.app-sidebar').getByRole('link', { name: 'Transactions' }).click()
   await expect(page.getByRole('heading', { name: 'Transactions' })).toBeVisible()
+})
+
+test('explains the read-only demo before sending a write', async ({ page }) => {
+  await seedAuthenticatedUser(page, 'demo')
+  let writes = 0
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().includes('/watchlist/add')) writes += 1
+  })
+  await page.goto('/games/101/search?ticker=AAPL')
+  await page.getByRole('button', { name: '+ Watchlist', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Read-only demo' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Keep exploring' })).toBeFocused()
+  await expect(dialog.getByRole('button', { name: 'Create an account' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  expect(writes).toBe(0)
+})
+
+test('shows all 100 ranked stocks independently in both markets on mobile', async ({ page }) => {
+  await seedAuthenticatedUser(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  let krRequests = 0
+  await page.route('**/market/popular/*', (route) => {
+    const kr = route.request().url().endsWith('/KR')
+    if (kr) {
+      krRequests += 1
+      if (krRequests === 1) {
+        return route.fulfill({ status: 503, body: 'Service Unavailable' })
+      }
+      if (krRequests === 2) {
+        return route.fulfill({ status: 503, json: { detail: 'Market ranking refresh is in progress' } })
+      }
+    }
+    return route.fulfill({
+      json: {
+        as_of: '2026-08-31T20:00:00Z',
+        stocks: Array.from({ length: 100 }, (_, i) => ({
+          ticker: `${kr ? 'K' : 'U'}${i}`,
+          name: `${kr ? 'Korean' : 'US'} company ${i + 1}`,
+          currency: kr ? 'KRW' : 'USD',
+          market_cap: (100 - i) * 1_000_000_000,
+          rank: i + 1, price: 2300, change_pct: 1.2,
+        })),
+      },
+    })
+  })
+  await page.goto('/games/101/market')
+  await expect(page.getByRole('heading', { name: 'Popular stocks' })).toBeVisible()
+  await expect(page.locator('.market-ranked-stock')).toHaveCount(100)
+  await expect(page.locator('.market-ranked-stock').last()).toContainText('US company 100')
+  await page.getByRole('button', { name: 'Korea', exact: true }).click()
+  await expect(page.locator('.market-ranked-stock').last()).toContainText('Korean company 100', { timeout: 10000 })
+  await expect(page.locator('.market-ranked-stock')).toHaveCount(100)
+  expect(krRequests).toBe(3)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
 
 test('keeps malformed session deep links recoverable through My Games', async ({ page }) => {
@@ -696,7 +755,7 @@ test('presents the simulator clearly before sign in', async ({ page }, testInfo)
   await expect(page.getByRole('heading', { name: 'Practice the market Keep the lesson' })).toBeVisible()
   await expect(page.getByText('Virtual cash, real market data')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
-  await expect(page.getByText('Demo account', { exact: true })).toBeVisible()
+  await expect(page.getByText('Read-only demo account', { exact: true })).toBeVisible()
   await expect(page.getByText('Password: demo1234', { exact: true })).toBeVisible()
   const authThemeToggle = page.getByRole('button', { name: 'Use light theme' })
   await expect(authThemeToggle).toBeVisible()
@@ -726,9 +785,9 @@ test('keeps secondary workspaces clear and connected', async ({ page }, testInfo
   await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeVisible()
 
   await page.locator('.app-sidebar').getByRole('link', { name: 'Market' }).click()
-  await expect(page.getByRole('heading', { name: 'Market' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Popular stocks' })).toBeVisible()
   const marketRow = page.getByRole('button', { name: /Apple.*View details/ })
-  await expect(marketRow.getByText('1', { exact: true })).toHaveCount(0)
+  await expect(marketRow.getByText('1', { exact: true })).toBeVisible()
 
   await page.locator('.app-sidebar').getByRole('link', { name: 'FX Exchange' }).click()
   await expect(page.getByRole('heading', { name: 'Currency Exchange' })).toBeVisible()

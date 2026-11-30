@@ -16,6 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.database import engine, SessionLocal, get_db
 from app import models
+from app.auth import DEMO_USERNAME
 from app.routes.auth import router as auth_router
 from app.routes.trading import router as trading_router
 from app.routes.portfolio import router as portfolio_router
@@ -116,15 +117,13 @@ async def lifespan(app: FastAPI):
     # brief DB outage doesn't crash the worker before it can even boot.
     _init_db_with_retry()
 
-    # Create-or-reset the shared public demo account on every boot. Visitors can
-    # change it between boots; the next successful start restores the baseline.
-    # Prices share a startup deadline, with static
-    # anchors as the fallback. Wrapped so a seed failure can never block startup.
+    # Bootstrap a new database without overwriting the maintained demo on restart.
     db = SessionLocal()
     try:
-        seed_time = datetime.now(timezone.utc)
-        anchor = load_market_anchor(now=seed_time, deadline=quote_deadline)
-        seed_demo(db, now=seed_time, anchor=anchor)
+        if not db.query(models.User.id).filter_by(username=DEMO_USERNAME).first():
+            seed_time = datetime.now(timezone.utc)
+            anchor = load_market_anchor(now=seed_time, deadline=quote_deadline)
+            seed_demo(db, now=seed_time, anchor=anchor, reset_existing=False)
     except Exception as e:
         logger.warning("Demo seed skipped: %s", e)
     finally:

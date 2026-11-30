@@ -1,7 +1,6 @@
 """Idempotent demo seed / reset.
 
-The `demo` account is a public showcase for reviewers, so on every boot it is
-reset to a known-good baseline: three active games in different styles plus
+The `demo` account is a public showcase with a seeded baseline: three active games in different styles plus
 three completed/archived earlier games. Every date is placed relative to the
 day the seed runs, so the active games are always playable and their newest
 record is yesterday's.
@@ -28,7 +27,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from app.models import User, Holding, Transaction, GameSession, PortfolioSnapshot, Watchlist
-from app.auth import hash_password
+from app.auth import DEMO_USERNAME, hash_password
 from app.services.game_session_service import get_current_session
 from app.services.market_data_provider import DEFAULT_EXCHANGE_RATE
 from app.services.stock_service import (
@@ -40,7 +39,6 @@ from app.services.static_fundamentals import STATIC_FUNDAMENTALS
 logger = logging.getLogger(__name__)
 
 # Public so the frontend / docs can reference the same throwaway credentials.
-DEMO_USERNAME = "demo"
 DEMO_PASSWORD = "demo1234"
 
 PRIMARY_TITLE = "Global Balanced Core"
@@ -659,7 +657,7 @@ def _seed_all(db: Session, user: User, today: datetime, anchor: MarketAnchor) ->
         db.add(Watchlist(user_id=user.id, ticker=ticker, name=_name_for(ticker), market=market))
 
 
-def _rebuild(db: Session, today: datetime, anchor: MarketAnchor) -> None:
+def _rebuild(db: Session, today: datetime, anchor: MarketAnchor, reset_existing: bool) -> bool:
     first_start = today - timedelta(days=max(s.started_days_ago for s in _CLOSED_GAMES))
     user = db.query(User).filter(User.username == DEMO_USERNAME).first()
     if user is None:
@@ -670,8 +668,10 @@ def _rebuild(db: Session, today: datetime, anchor: MarketAnchor) -> None:
         )
         db.add(user)
         db.flush()  # assign user.id
-    else:
+    elif reset_existing:
         _reset_demo_rows(db, user.id)
+    else:
+        return False
 
     _seed_all(db, user, today, anchor)
     db.flush()
@@ -679,15 +679,20 @@ def _rebuild(db: Session, today: datetime, anchor: MarketAnchor) -> None:
     current = get_current_session(db, user, now=today)
     user.balance_krw = current.cash_krw
     user.balance_usd = current.cash_usd
+    return True
 
 
 def seed_demo(
     db: Session,
     now: datetime | None = None,
     anchor: MarketAnchor | None = None,
+    *,
+    reset_existing: bool = True,
 ) -> bool:
-    """Create or reset the public demo account to its baseline. Runs on every
-    boot; returns True when the demo state was (re)built.
+    """Create the public demo account or explicitly restore its baseline.
+
+    Returns True when the demo state was built. Startup passes
+    `reset_existing=False` to preserve maintenance changes.
 
     `anchor` supplies the prices; without one the static anchors are used, so
     tests and offline boots stay deterministic.
@@ -697,7 +702,7 @@ def seed_demo(
     )
     anchor = anchor or static_anchor()
     try:
-        _rebuild(db, today, anchor)
+        built = _rebuild(db, today, anchor, reset_existing)
     except ValueError as exc:
         db.rollback()
         if not anchor.live:
@@ -706,8 +711,10 @@ def seed_demo(
         # to the static anchors, which the tests prove are consistent.
         logger.warning("Demo seed falling back to static prices: %s", exc)
         anchor = static_anchor()
-        _rebuild(db, today, anchor)
+        built = _rebuild(db, today, anchor, reset_existing)
 
+    if not built:
+        return False
     db.commit()
     logger.info(
         "Demo account '%s' reset to showcase baseline (%s prices)",
