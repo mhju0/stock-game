@@ -8,6 +8,17 @@ export const setToken = (token) => localStorage.setItem(TOKEN_KEY, token)
 
 export const removeToken = () => localStorage.removeItem(TOKEN_KEY)
 
+export function getDemoMode(token = getToken()) {
+  if (!token) return null
+  try {
+    const { username, demo_owner_id: ownerId } = jwtDecode(token)
+    if (username !== 'demo') return null
+    return Number.isSafeInteger(ownerId) && ownerId > 0 ? 'maintainer' : 'read-only'
+  } catch {
+    return null
+  }
+}
+
 export const getCurrentUserId = () => {
   const token = getToken()
   if (!token) return null

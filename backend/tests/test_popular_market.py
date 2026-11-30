@@ -1,0 +1,84 @@
+from datetime import datetime, timezone
+
+from app.services import popular_market_service as market_service
+from app.services import stock_service
+
+
+def quotes(at, *, market="US"):
+    currency, exchange = ("USD", "NMS") if market == "US" else ("KRW", "KSC")
+    return [
+        {
+            "symbol": f"S{i}" if market == "US" else f"{i:06d}.KS",
+            "longName": f"Company {i}",
+            "quoteType": "EQUITY",
+            "exchange": exchange,
+            "currency": currency,
+            "marketCap": (i + 1) * 1000,
+            "regularMarketPrice": 100.0,
+            "regularMarketChangePercent": 1.5,
+            "regularMarketTime": int(at.timestamp()),
+        }
+        for i in range(120)
+    ]
+
+
+def test_popular_api_returns_100_ranked_listings_per_market(client, monkeypatch):
+    now = datetime.now(timezone.utc)
+    rows = {market: quotes(now, market=market) for market in ("US", "KR")}
+    rows["US"] += [
+        {**rows["US"][-1], "symbol": "OTHER"},
+        {**rows["US"][-1], "symbol": "OTC", "exchange": "PNK", "marketCap": 123456789},
+    ]
+    monkeypatch.setattr(market_service, "_rankings", {m: market_service.MarketRanking() for m in rows})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda market, _: rows[market])
+
+    for market, currency in (("US", "USD"), ("KR", "KRW")):
+        response = client.get(f"/market/popular/{market}")
+        assert response.status_code == 200
+        stocks = response.json()["stocks"]
+        assert len(stocks) == len({row["ticker"] for row in stocks}) == 100
+        assert [row["rank"] for row in stocks] == list(range(1, 101))
+        assert [row["market_cap"] for row in stocks] == sorted(
+            (row["market_cap"] for row in stocks), reverse=True,
+        )
+        assert {row["currency"] for row in stocks} == {currency}
+        assert "OTC" not in {row["ticker"] for row in stocks}
+        assert sum(row["name"] == "Company 119" for row in stocks) == 1
+
+
+def test_us_cache_refreshes_after_local_close_and_reuses_last_good_list(monkeypatch):
+    # Daylight saving puts 16:15 ET at 20:15 UTC in June.
+    friday = datetime(2026, 6, 26, 20, 1, tzinfo=timezone.utc)
+    monday_before_close = datetime(2026, 6, 29, 19, 59, tzinfo=timezone.utc)
+    monday_after_close = datetime(2026, 6, 29, 20, 20, tzinfo=timezone.utc)
+    calls = []
+    monday = quotes(monday_after_close)
+
+    def provider(market, _):
+        calls.append(market)
+        return {1: quotes(friday), 2: monday[:1], 3: monday}.get(len(calls))
+
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", provider)
+    first = market_service.get_popular_market("US", now=friday.replace(minute=20))
+    assert market_service.get_popular_market("US", now=monday_before_close) is first
+    assert market_service.get_popular_market("US", now=monday_after_close) is first
+    assert market_service.get_popular_market("US", now=monday_after_close.replace(minute=21)) is first
+    latest = market_service.get_popular_market("US", now=monday_after_close.replace(minute=40))
+    assert latest["as_of"] == monday_after_close.isoformat()
+    assert calls == ["US", "US", "US"]
+
+
+def test_ranked_us_listing_has_a_detail_fallback_when_metadata_is_down(monkeypatch):
+    now = datetime.now(timezone.utc)
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: quotes(now))
+    monkeypatch.setattr(stock_service.market_data_provider, "get_ticker_metadata", lambda _: None)
+    monkeypatch.setattr(stock_service, "get_stock_price", lambda _: 99.0)
+    monkeypatch.setattr(stock_service, "_info_cache", {})
+
+    assert market_service.get_popular_market("US", now=now)
+    stock = stock_service.get_stock_info("S119")
+    assert stock["name"] == "Company 119"
+    assert stock["price"] == 99.0
+    assert stock_service.get_stock_info("S0") is None

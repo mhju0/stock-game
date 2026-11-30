@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import User
-from app.auth import hash_password, verify_password, create_access_token
+from app.auth import DEMO_USERNAME, create_access_token, hash_password, is_demo_owner, verify_password
 from app.services.auth_rate_limit import (
     LOGIN_GLOBAL_LIMIT,
     LOGIN_IDENTITY_LIMIT,
@@ -48,6 +48,7 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=50)
     password: str = Field(min_length=1, max_length=72)
+    manage_demo: bool = False
 
     @field_validator("password")
     @classmethod
@@ -68,7 +69,7 @@ def register(body: RegisterRequest, request: Request, db: Session = Depends(get_
         global_limit=REGISTER_GLOBAL_LIMIT,
         window_seconds=REGISTER_WINDOW_SECONDS,
     )
-    if db.query(User).filter(User.username == body.username).first():
+    if body.username.casefold() == DEMO_USERNAME or db.query(User).filter(User.username == body.username).first():
         raise HTTPException(status_code=409, detail="Username already taken")
     user = User(username=body.username, hashed_password=hash_password(body.password))
     db.add(user)
@@ -94,7 +95,7 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
     password_matches = verify_password(
         body.password, user.hashed_password if has_password else PLACEHOLDER_PASSWORD_HASH
     )
-    if not has_password or not password_matches:
+    if not has_password or not password_matches or (body.manage_demo and not is_demo_owner(user)):
         # Charged only on failure, so nobody can spend an account's budget from
         # elsewhere and leave the owner's correct password meeting a 429.
         register_identity_failure(
@@ -104,5 +105,11 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
             window_seconds=LOGIN_WINDOW_SECONDS,
         )
         raise HTTPException(status_code=401, detail="Invalid username or password")
+    if body.manage_demo:
+        demo = db.query(User).filter(User.username == DEMO_USERNAME).first()
+        if demo is None:
+            raise HTTPException(status_code=503, detail="Demo account is unavailable")
+        token = create_access_token(demo.id, demo.username, demo_owner_id=user.id)
+        return {"access_token": token, "token_type": "bearer", "user_id": demo.id, "username": demo.username}
     token = create_access_token(user.id, user.username)
     return {"access_token": token, "token_type": "bearer", "user_id": user.id, "username": user.username}

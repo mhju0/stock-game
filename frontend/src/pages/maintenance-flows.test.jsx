@@ -118,11 +118,17 @@ describe('maintenance flow regressions', () => {
 
   it('keeps the selected Market when an earlier response finishes last', async () => {
     const us = deferred()
-    apiFetch.mockImplementation((path) => path.endsWith('/US') ? us.promise : Promise.resolve([{ ...holding, ticker: '005930.KS', name: 'Samsung', currency: 'KRW', price: 100, change: 0, change_pct: 0 }]))
+    const marketResponse = (stock) => ({
+      as_of: '2026-08-31T20:00:00Z',
+      stocks: [{ rank: 1, market_cap: 100000, price: 100, change_pct: 0, ...stock }],
+    })
+    apiFetch.mockImplementation((path) => path.endsWith('/US') ? us.promise : Promise.resolve(
+      marketResponse({ ...holding, ticker: '005930.KS', name: 'Samsung', currency: 'KRW' }),
+    ))
     renderPage(Market)
     fireEvent.click(screen.getByText('market.kr'))
     await screen.findByText('삼성전자')
-    await act(async () => us.resolve([{ ...holding, price: 100, change: 0, change_pct: 0 }]))
+    await act(async () => us.resolve(marketResponse(holding)))
     expect(screen.queryByText('Apple')).toBeNull()
     expect(screen.getByText('삼성전자')).toBeTruthy()
   })

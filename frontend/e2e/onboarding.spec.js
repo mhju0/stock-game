@@ -1,5 +1,43 @@
 import { expect, test } from '@playwright/test'
 
+test('gives immediate sign-in feedback and explains a slow server wake-up', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('lang', 'en'))
+  let finishLogin
+  const responseReady = new Promise((resolve) => { finishLogin = resolve })
+  await page.route('**/auth/login', async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'POST',
+          'Access-Control-Allow-Headers': 'content-type',
+        },
+      })
+      return
+    }
+    await responseReady
+    await route.fulfill({
+      status: 401,
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      json: { detail: 'Invalid username or password' },
+    })
+  })
+  await page.goto('/login')
+  await page.getByLabel('Username').fill('sample-user')
+  await page.getByLabel('Password').fill('wrong-password')
+  await page.getByRole('button', { name: 'Log In' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Signing in' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Signing in…' })).toBeDisabled()
+  await expect(page.locator('.auth-loading-track span')).toHaveCSS('animation-name', 'auth-loading-sweep')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(page.locator('.auth-loading-track span')).toHaveCSS('animation-name', 'none')
+  await expect(page.getByRole('status').filter({ hasText: 'The server may be waking up' })).toBeVisible()
+  finishLogin()
+  await expect(page.getByRole('alert')).toHaveText('Invalid username or password.')
+  await expect(page.getByRole('button', { name: 'Log In' })).toBeEnabled()
+  await expect(page.locator('.auth-loading')).toHaveCount(0)
+})
+
 test('creates and manages a first game through the public authentication flow', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-08-31T00:00:00Z'))
   await page.addInitScript(() => localStorage.setItem('lang', 'en'))

@@ -1,6 +1,14 @@
 import { API } from './config'
-import { getToken, removeToken } from './auth'
+import { getDemoMode, getToken, removeToken } from './auth'
 import i18n from './i18n'
+
+export const DEMO_WRITE_BLOCKED = 'stockgame:demo-write-blocked'
+
+function showDemoWriteBlocked(onError) {
+  window.dispatchEvent(new Event(DEMO_WRITE_BLOCKED))
+  onError?.(i18n.t('auth.demoReadOnlyTitle'), { status: 403, retryable: false })
+  return null
+}
 
 function getConnectionErrorMessage() {
   return i18n.t('common.connectionError')
@@ -71,6 +79,10 @@ export async function apiFetch(path, options = {}, onError = null) {
     const headers = { ...options.headers }
     const publicAuth = path === '/auth/login' || path === '/auth/register'
     const token = publicAuth ? null : getToken()
+    const method = (options.method || 'GET').toUpperCase()
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && getDemoMode(token) === 'read-only') {
+      return showDemoWriteBlocked(onError)
+    }
     if (token) {
       headers['Authorization'] = `Bearer ${token}`
     }
@@ -87,6 +99,9 @@ export async function apiFetch(path, options = {}, onError = null) {
 
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))
+      if (res.status === 403 && data.detail === 'Demo account is read-only') {
+        return showDemoWriteBlocked(onError)
+      }
       const message = getResponseErrorMessage(data, res.status, path)
       if (import.meta.env.DEV) {
         console.error('API response error', { path, status: res.status, data })
