@@ -141,13 +141,14 @@ def get_popular_market(market: str, *, now: datetime | None = None, require_clos
         fresh = _make_snapshot(market, fetch_market_cap_quotes(market, exchanges))
         if fresh:
             snapshot, timestamps = fresh
+            threshold = (close - timedelta(minutes=2)).timestamp()
+            if sum(stamp >= threshold for stamp in timestamps) >= CLOSING_QUOTE_THRESHOLD:
+                ranking.snapshot = snapshot
+                ranking.session = session
+                ranking.next_attempt = None
+                return snapshot
             if not ranking.snapshot or snapshot["as_of"] >= ranking.snapshot["as_of"]:
                 ranking.snapshot = snapshot
-                threshold = (close - timedelta(minutes=2)).timestamp()
-                if sum(stamp >= threshold for stamp in timestamps) >= CLOSING_QUOTE_THRESHOLD:
-                    ranking.session = session
-                    ranking.next_attempt = None
-                    return ranking.snapshot
 
         ranking.next_attempt = now + timedelta(seconds=60)
         return available_snapshot()

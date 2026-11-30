@@ -91,17 +91,17 @@ def test_ranked_us_listing_has_a_detail_fallback_when_metadata_is_down(monkeypat
 def test_delayed_quotes_do_not_finish_the_session_refresh(monkeypatch):
     monday = datetime(2026, 6, 29, 20, 20, tzinfo=timezone.utc)
     delayed = quotes(monday.replace(hour=19, minute=50))
-    delayed[-1]["regularMarketTime"] = int(monday.replace(minute=0).timestamp())
-    confirmed = quotes(monday.replace(minute=1))
+    delayed[-1]["regularMarketTime"] = int(monday.replace(minute=1).timestamp())
+    confirmed = quotes(monday.replace(minute=0))
     fetches = iter([delayed, confirmed])
     monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
     monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: next(fetches))
 
     first = market_service.get_popular_market("US", now=monday)
     assert market_service.get_popular_market("US", now=monday, require_close=True) is None
-    latest = market_service.get_popular_market("US", now=monday.replace(minute=40))
-    assert first["as_of"] == monday.replace(minute=0).isoformat()
-    assert latest["as_of"] == monday.replace(minute=1).isoformat()
+    latest = market_service.get_popular_market("US", now=monday.replace(minute=40), require_close=True)
+    assert first["as_of"] == monday.replace(minute=1).isoformat()
+    assert latest["as_of"] == monday.replace(minute=0).isoformat()
     assert market_service.get_popular_market("US", now=monday.replace(minute=45)) is latest
 
 
