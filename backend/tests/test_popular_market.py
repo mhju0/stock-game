@@ -65,7 +65,7 @@ def test_us_cache_refreshes_after_local_close_and_reuses_last_good_list(monkeypa
     first = market_service.get_popular_market("US", now=friday.replace(minute=20))
     assert market_service.get_popular_market("US", now=monday_before_close) is first
     assert market_service.get_popular_market("US", now=monday_after_close) is first
-    assert market_service.get_popular_market("US", now=monday_after_close.replace(minute=21)) is first
+    assert market_service.get_popular_market("US", now=monday_after_close.replace(second=30)) is first
     latest = market_service.get_popular_market("US", now=monday_after_close.replace(minute=40))
     assert latest["as_of"] == monday_after_close.isoformat()
     assert calls == ["US", "US", "US"]
@@ -96,10 +96,21 @@ def test_delayed_quotes_do_not_finish_the_session_refresh(monkeypatch):
     monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: next(fetches))
 
     first = market_service.get_popular_market("US", now=monday)
+    assert market_service.get_popular_market("US", now=monday, require_close=True) is None
     latest = market_service.get_popular_market("US", now=monday.replace(minute=40))
     assert first["as_of"] == monday.replace(minute=0).isoformat()
     assert latest["as_of"] == monday.replace(minute=1).isoformat()
     assert market_service.get_popular_market("US", now=monday.replace(minute=45)) is latest
+
+
+def test_early_us_close_uses_the_exchange_calendar(monkeypatch):
+    # Friday after Thanksgiving closes at 13:00 ET instead of 16:00 ET.
+    early_close = datetime(2026, 11, 27, 18, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: quotes(early_close))
+
+    ranking = market_service.get_popular_market("US", now=early_close.replace(minute=20), require_close=True)
+    assert ranking["as_of"] == early_close.isoformat()
 
 
 def test_other_requests_can_read_cached_ranking_during_refresh(monkeypatch):

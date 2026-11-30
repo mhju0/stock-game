@@ -4,6 +4,7 @@ gunicorn==26.2.0
 sqlalchemy==2.0.52
 psycopg2-binary==2.9.12
 yfinance==1.7.0
+exchange-calendars==4.13.2
 requests==2.34.2
 PyJWT==2.15.1
 bcrypt==5.0.0

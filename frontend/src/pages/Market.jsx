@@ -19,14 +19,30 @@ function Market() {
 
   useEffect(() => {
     let current = true
+    let retryTimer
     setLoading(true);
     setError("");
-    apiFetch(`/market/popular/${market}`, {}, (message) => { if (current) setError(message) }).then((data) => {
+
+    async function fetchRanking(retries = 0) {
+      let failure
+      const data = await apiFetch(`/market/popular/${market}`, {}, (message, metadata) => {
+        failure = { message, status: metadata?.status }
+      })
       if (!current) return
+      if (failure?.status === 503 && retries < 2) {
+        retryTimer = setTimeout(() => fetchRanking(retries + 1), 1500 * (retries + 1))
+        return
+      }
+      setError(failure?.message || "");
       setRanking(data);
       setLoading(false);
-    });
-    return () => { current = false }
+    }
+
+    fetchRanking()
+    return () => {
+      current = false
+      clearTimeout(retryTimer)
+    }
   }, [market, attempt]);
 
   const stocks = ranking?.stocks ?? [];

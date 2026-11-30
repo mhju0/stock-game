@@ -1,9 +1,9 @@
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from threading import Lock
-from zoneinfo import ZoneInfo
+from exchange_calendars import get_calendar
 
 from app.schemas import TICKER_PATTERN
 from app.services.market_data_provider import fetch_market_cap_quotes
@@ -12,8 +12,8 @@ from app.services.stock_service import SUPPORTED_KR_EXCHANGES, SUPPORTED_US_EXCH
 
 RANKING_SIZE = 100
 REFRESH_RULES = {
-    "US": (ZoneInfo("America/New_York"), time(16, 0), "USD", SUPPORTED_US_EXCHANGES),
-    "KR": (ZoneInfo("Asia/Seoul"), time(15, 30), "KRW", SUPPORTED_KR_EXCHANGES),
+    "US": ("XNYS", "USD", SUPPORTED_US_EXCHANGES),
+    "KR": ("XKRX", "KRW", SUPPORTED_KR_EXCHANGES),
 }
 CLOSING_QUOTE_THRESHOLD = 90
 
@@ -36,15 +36,15 @@ def get_ranked_stock_name(market: str, ticker: str) -> str | None:
     return None
 
 
-def _refresh_session(market: str, now: datetime) -> date:
-    tz, close_time, _, _ = REFRESH_RULES[market]
-    local = now.astimezone(tz)
-    day = local.date()
-    if local < datetime.combine(day, close_time, tz) + timedelta(minutes=15):
-        day -= timedelta(days=1)
-    while day.weekday() >= 5:
-        day -= timedelta(days=1)
-    return day
+def _latest_published_close(market: str, now: datetime) -> tuple[date, datetime]:
+    calendar = get_calendar(REFRESH_RULES[market][0])
+    local_day = now.astimezone(calendar.tz).date().isoformat()
+    session = calendar.date_to_session(local_day, direction="previous")
+    close = calendar.session_close(session)
+    if now < close + timedelta(minutes=15):
+        session = calendar.previous_session(session)
+        close = calendar.session_close(session)
+    return session.date(), close.to_pydatetime()
 
 
 def _number(value) -> float | None:
@@ -52,7 +52,7 @@ def _number(value) -> float | None:
 
 
 def _make_snapshot(market: str, quotes: list[dict]) -> tuple[dict, list[float]] | None:
-    _, _, currency, exchanges = REFRESH_RULES[market]
+    _, currency, exchanges = REFRESH_RULES[market]
     candidates = []
     for quote in quotes:
         ticker = quote.get("symbol")
@@ -101,30 +101,34 @@ def _make_snapshot(market: str, quotes: list[dict]) -> tuple[dict, list[float]] 
     return None
 
 
-def get_popular_market(market: str, *, now: datetime | None = None) -> dict | None:
+def get_popular_market(market: str, *, now: datetime | None = None, require_close: bool = False) -> dict | None:
     """Keep the last complete list if a refresh fails or returns older quotes."""
     now = now or datetime.now(timezone.utc)
-    session = _refresh_session(market, now)
+    session, close = _latest_published_close(market, now)
     ranking = _rankings[market]
+
+    def available_snapshot():
+        return ranking.snapshot if not require_close or ranking.session == session else None
+
     if not ranking.lock.acquire(blocking=False):
-        return ranking.snapshot
+        return available_snapshot()
     try:
         if ranking.session == session or (ranking.next_attempt and now < ranking.next_attempt):
-            return ranking.snapshot
+            return available_snapshot()
 
-        tz, close_time, _, exchanges = REFRESH_RULES[market]
+        _, _, exchanges = REFRESH_RULES[market]
         fresh = _make_snapshot(market, fetch_market_cap_quotes(market, exchanges))
         if fresh:
             snapshot, timestamps = fresh
             if not ranking.snapshot or snapshot["as_of"] >= ranking.snapshot["as_of"]:
                 ranking.snapshot = snapshot
-                close = datetime.combine(session, close_time, tz) - timedelta(minutes=2)
-                if sum(stamp >= close.timestamp() for stamp in timestamps) >= CLOSING_QUOTE_THRESHOLD:
+                threshold = (close - timedelta(minutes=2)).timestamp()
+                if sum(stamp >= threshold for stamp in timestamps) >= CLOSING_QUOTE_THRESHOLD:
                     ranking.session = session
                     ranking.next_attempt = None
                     return ranking.snapshot
 
-        ranking.next_attempt = now + (timedelta(minutes=15) if ranking.snapshot else timedelta(seconds=60))
-        return ranking.snapshot
+        ranking.next_attempt = now + timedelta(seconds=60)
+        return available_snapshot()
     finally:
         ranking.lock.release()

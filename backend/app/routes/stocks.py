@@ -54,8 +54,8 @@ def top_30(market: str):
 
 
 @router.get("/market/popular/{market}")
-def popular_market(market: Literal["US", "KR"]):
-    ranking = get_popular_market(market)
+def popular_market(market: Literal["US", "KR"], require_close: bool = False):
+    ranking = get_popular_market(market, require_close=require_close)
     if ranking is None:
         raise HTTPException(status_code=503, detail="Market ranking is temporarily unavailable")
     return ranking

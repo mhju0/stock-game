@@ -655,8 +655,12 @@ test('explains the read-only demo before sending a write', async ({ page }) => {
 test('shows all 100 ranked stocks independently in both markets on mobile', async ({ page }) => {
   await seedAuthenticatedUser(page)
   await page.setViewportSize({ width: 390, height: 844 })
+  let krRequests = 0
   await page.route('**/market/popular/*', (route) => {
     const kr = route.request().url().endsWith('/KR')
+    if (kr && ++krRequests === 1) {
+      return route.fulfill({ status: 503, json: { detail: 'Market ranking is temporarily unavailable' } })
+    }
     return route.fulfill({
       json: {
         as_of: '2026-08-31T20:00:00Z',
@@ -677,6 +681,7 @@ test('shows all 100 ranked stocks independently in both markets on mobile', asyn
   await page.getByRole('button', { name: 'Korea', exact: true }).click()
   await expect(page.locator('.market-ranked-stock').last()).toContainText('Korean company 100')
   await expect(page.locator('.market-ranked-stock')).toHaveCount(100)
+  expect(krRequests).toBe(2)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
 
