@@ -219,19 +219,15 @@ def _close_pair(closes, previous_through: date | None) -> tuple[float, float] | 
 def fetch_ticker_closes(
     ticker: str, *, previous_through: date, deadline: float,
 ) -> tuple[float, float] | None:
-    """Read one ticker's raw closes within the caller's quote deadline."""
-    if not _yf_semaphore.acquire(timeout=max(0, deadline - time.monotonic())):
+    """Read one demo ticker's raw closes using the caller's limited executor."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
         return None
     try:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            return None
         data = yf.Ticker(ticker).history(period="5d", timeout=min(3, remaining), auto_adjust=False)
         return _close_pair(data["Close"], previous_through)
     except Exception:
         return None
-    finally:
-        _yf_semaphore.release()
 
 
 def fetch_market_closes(candidates: list[str]) -> dict[str, tuple[float, float]]:

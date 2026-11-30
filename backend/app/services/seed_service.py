@@ -328,7 +328,8 @@ def load_market_anchor(
         logger.info("Demo seed using static prices: startup quote deadline reached")
         return fallback
 
-    pool = ThreadPoolExecutor(max_workers=4)
+    # Reserve capacity for four equities even when the FX lookup runs slowly.
+    pool = ThreadPoolExecutor(max_workers=5)
     try:
         requests = {
             pool.submit(

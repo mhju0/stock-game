@@ -1,7 +1,7 @@
 """Demo seed/reset: baseline shape, idempotent reset, strict user scoping."""
 
 from datetime import datetime, timedelta, timezone
-from threading import Event
+from threading import Barrier, Event
 
 import pytest
 
@@ -491,6 +491,30 @@ def test_live_equity_quotes_survive_slow_fx_and_equity_quotes(monkeypatch):
     assert anchor.quotes["AAPL"] == static_anchor().quotes["AAPL"]
     assert anchor.exchange_rate == market_data_provider.DEFAULT_EXCHANGE_RATE
     assert anchor.previous_exchange_rate == market_data_provider.DEFAULT_EXCHANGE_RATE
+
+
+def test_slow_fx_leaves_four_equity_workers_available(monkeypatch):
+    from app.services import market_data_provider
+
+    first_equities = seed_service.demo_tickers()[:4]
+    equities_started = Barrier(4)
+    release_fx = Event()
+
+    def quote(ticker, **kwargs):
+        if ticker == "KRW=X":
+            release_fx.wait(5)
+            return None
+        if ticker in first_equities:
+            equities_started.wait(timeout=1)
+        return (200.0, 190.0)
+
+    monkeypatch.setattr(market_data_provider, "fetch_ticker_closes", quote)
+    try:
+        anchor = load_market_anchor(timeout=1.5)
+    finally:
+        release_fx.set()
+
+    assert all(anchor.quotes[ticker] == Quote(200.0, 190.0) for ticker in first_equities)
 
 
 def test_load_market_anchor_skips_quotes_when_startup_budget_is_exhausted(monkeypatch):
