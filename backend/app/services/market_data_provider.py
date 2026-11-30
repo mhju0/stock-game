@@ -12,7 +12,7 @@ import logging
 import math
 import threading
 import time
-from datetime import datetime, time as dt_time
+from datetime import date, datetime, time as dt_time
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -201,6 +201,35 @@ def get_exchange_rate() -> float:
         return cached_value or DEFAULT_EXCHANGE_RATE
 
 
+def _close_pair(closes, previous_through: date | None) -> tuple[float, float] | None:
+    closes = closes.dropna()
+    if closes.empty:
+        return None
+    current = float(closes.iloc[-1])
+    prior = (
+        closes.iloc[:-1] if previous_through is None
+        else closes[closes.index.date <= previous_through]
+    )
+    if previous_through is not None and prior.empty:
+        return None
+    previous = float(prior.iloc[-1]) if not prior.empty else current
+    return (current, previous) if all(math.isfinite(v) and v > 0 for v in (current, previous)) else None
+
+
+def fetch_ticker_closes(
+    ticker: str, *, previous_through: date, deadline: float,
+) -> tuple[float, float] | None:
+    """Read one demo ticker's raw closes using the caller's limited executor."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return None
+    try:
+        data = yf.Ticker(ticker).history(period="5d", timeout=min(3, remaining), auto_adjust=False)
+        return _close_pair(data["Close"], previous_through)
+    except Exception:
+        return None
+
+
 def fetch_market_closes(candidates: list[str]) -> dict[str, tuple[float, float]]:
     """Download and normalize current/previous closes for a market batch."""
     try:
@@ -230,14 +259,9 @@ def fetch_market_closes(candidates: list[str]) -> dict[str, tuple[float, float]]
                     continue
                 ticker_data = data[ticker]
 
-            closes = ticker_data["Close"].dropna()
-            if closes.empty:
-                continue
-            current = float(closes.iloc[-1])
-            previous = float(closes.iloc[-2]) if len(closes) >= 2 else current
-            if not all(math.isfinite(value) and value > 0 for value in (current, previous)):
-                continue
-            result[ticker] = (current, previous)
+            pair = _close_pair(ticker_data["Close"], None)
+            if pair is not None:
+                result[ticker] = pair
         except Exception as exc:
             logger.warning("Skipping malformed market data for %s: %s", ticker, exc)
     return result

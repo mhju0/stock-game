@@ -965,3 +965,32 @@ registration and deletion.
 `[Verified]` `supabase_admin` keeps its own default privileges naming the API roles. They cover
 objects that role creates, which the application's tables are not, and the migration's role
 cannot alter them.
+
+## 2026-11-30 — Demo prices follow the market
+
+`[Verified]` On 2026-11-30 the deployed demo's primary game showed a total return of -7.56% and
+a daily change of -8.73%. Its cost bases were July 2026 anchors (Samsung bought at 272,000 KRW,
+trading at 188,600), and its snapshot series used a fixed 1,500 KRW/USD rate against a live
+1,328, so the newest synthetic snapshot sat far above the live valuation. The second active game
+showed a +6.64% one-day jump for the same reason. To a visitor it looked unmaintained.
+
+The owner asked for a livelier demo with several game styles. Demo availability repair is
+accepted maintenance; no schema, trading rule or ownership change is involved, and only the
+demo user's rows are rewritten, as before. The seed now builds three active games: a
+diversified KR/US core of twelve holdings, a USD-only tech book with fast rotation, and a
+KRW-only dividend book. The three ended games are unchanged apart from dates. Each active-game
+trade is a KRW budget and a fill price stated as a ratio of the ticker's current price. At
+startup, independent lookups for each equity and USD/KRW share a five-second quote budget,
+shortened if database initialization runs slowly. A slow ticker leaves completed quotes usable.
+Daily snapshots run from each game's start through yesterday and pass through every
+fill price. Yesterday's snapshot uses the raw equity closes and exchange rate through that date. This carries
+Friday's close through the weekend and lets the first daily change after a boot reflect price
+moves since the saved day when all held tickers have live quotes. Buys never spend more than
+the cash on hand. Any equity quote still missing uses a static anchor dated 2026-11-27, so a daily
+comparison can diverge if that ticker's live price later becomes available. Missing FX uses
+the same default rate as the live valuation API. If the live build
+fails, the static build replaces it. Tests stay offline and use the static anchors.
+
+This supersedes the fixed cost bases and `SEED_RATE` of the 2026-11-12 "Demo dates follow the
+seed day" entry. The demo returns now depend on the ratios in the seed, not on how far prices
+have moved since an anchor date. Quote fetching can add up to five seconds to a worker boot.
