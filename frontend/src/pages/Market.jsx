@@ -7,6 +7,7 @@ import { formatMoney } from "../utils/formatters";
 import { gamePath } from "../sessionRoutes";
 
 const RANKING_REFRESH_WAIT_MS = 60000;
+const RANKING_REQUEST_TIMEOUT_MS = 90000;
 const REFERENCE_DELAY_MS = 4000;
 
 function Market() {
@@ -25,12 +26,13 @@ function Market() {
     let refreshDeadline
     let hasRanking = false
     let referenceRequest
+    const controller = new AbortController()
+    const requestTimeout = setTimeout(() => controller.abort(), RANKING_REQUEST_TIMEOUT_MS)
     setLoading(true);
-    setRanking(null);
     setError("");
 
     function showReference() {
-      referenceRequest ??= apiFetch(`/market/popular/${market}/reference`).then(reference => {
+      referenceRequest ??= apiFetch(`/market/popular/${market}/reference`, { signal: controller.signal }).then(reference => {
         if (!current || hasRanking || !reference?.is_reference) return false
         setRanking(reference)
         return true
@@ -42,7 +44,7 @@ function Market() {
 
     async function fetchRanking(retries = 0) {
       let failure
-      const data = await apiFetch(`/market/popular/${market}`, {}, (message, metadata) => {
+      const data = await apiFetch(`/market/popular/${market}`, { signal: controller.signal }, (message, metadata) => {
         failure = { message, status: metadata?.status }
       })
       if (!current) return
@@ -64,12 +66,16 @@ function Market() {
       } else if (!(await showReference()) && current) {
         setError(failure?.message || "");
       }
+      clearTimeout(requestTimeout)
+      controller.abort()
       if (current) setLoading(false);
     }
 
     fetchRanking()
     return () => {
       current = false
+      controller.abort()
+      clearTimeout(requestTimeout)
       clearTimeout(retryTimer)
       clearTimeout(referenceTimer)
     }
@@ -104,7 +110,12 @@ function Market() {
             <button
               key={m}
               className={`btn segmented-button ${market === m ? 'segmented-button-selected' : ''}`}
-              onClick={() => setMarket(m)}
+              onClick={() => {
+                if (m === market) return
+                setLoading(true)
+                setRanking(null)
+                setMarket(m)
+              }}
               aria-pressed={market === m}
             >
               {m === "US" ? t("market.us") : t("market.kr")}
@@ -115,7 +126,7 @@ function Market() {
 
       {loading && !ranking ? (
         <div className="empty-state">{t("common.loading")}</div>
-      ) : error ? (
+      ) : error && !ranking ? (
         <div className="card" style={{ textAlign: 'center', padding: 40 }}>
           <p style={{ color: 'var(--negative)', marginBottom: 12 }}>{t('common.loadError')}</p>
           <button className="btn btn-primary" onClick={() => setAttempt(attempt + 1)}>{t('common.retry')}</button>

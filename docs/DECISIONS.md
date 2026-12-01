@@ -1037,6 +1037,8 @@ provider confirms a closing list. Bundled listings are for display and do not
 provide exchange eligibility evidence for trades. The browser requests the read-only
 reference view if the primary request fails or is still pending after four seconds.
 Visitors can retry after a refresh finishes with the reference list still visible.
+Retrying the same market keeps its reference list visible. The browser stops waiting
+after 90 seconds and lets the visitor retry again.
 
 Removed the ranking workflow's five weekday triggers after its first run timed out and
 received two HTTP 503 responses. Ranking requests now come from visitors and API callers.

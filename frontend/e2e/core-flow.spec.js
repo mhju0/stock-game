@@ -730,10 +730,16 @@ test('shows the dated reference while Yahoo is slow and replaces it with availab
 
 test('falls back to the dated reference after a fast ranking failure', async ({ page }) => {
   await seedAuthenticatedUser(page)
+  await page.clock.install()
   const stocks = [{ ...appleHolding, rank: 1, price: 185 }]
-  let providerAvailable = false
-  await page.route('**/market/popular/US', route => {
-    if (!providerAvailable) return route.abort()
+  const stalled = Promise.withResolvers()
+  let provider = 'unavailable'
+  await page.route('**/market/popular/US', async route => {
+    if (provider === 'stalled') {
+      await stalled.promise
+      return route.abort().catch(() => {})
+    }
+    if (provider === 'unavailable') return route.abort()
     return route.fulfill({ json: { as_of: '2026-12-01T21:00:00Z', stocks } })
   })
   await page.route('**/market/popular/US/reference', route => route.fulfill({
@@ -742,8 +748,19 @@ test('falls back to the dated reference after a fast ranking failure', async ({ 
   await page.goto('/games/101/market')
   await expect(page.getByText(/^Reference snapshot from/)).toBeVisible()
   await expect(page.locator('.market-ranked-stock')).toContainText('Apple')
-  providerAvailable = true
-  await page.getByRole('button', { name: 'Try again', exact: true }).click()
+  const retry = page.getByRole('button', { name: 'Try again', exact: true })
+  try {
+    provider = 'stalled'
+    await retry.click()
+    await expect(page.getByText(/^Reference snapshot from/)).toBeVisible()
+    await expect(retry).toHaveCount(0)
+    await page.clock.fastForward(91_000)
+    await expect(retry).toBeEnabled()
+  } finally {
+    stalled.resolve()
+  }
+  provider = 'available'
+  await retry.click()
   await expect(page.getByText(/^Quotes as of/)).toBeVisible()
 })
 
