@@ -250,14 +250,14 @@
     "activityActive": "You have enough trading history to start spotting patterns."
   },
   "market": {
-    "eyebrow": "Market pulse",
-    "title": "Popular stocks",
-    "subtitle": "Explore the 100 largest listings by market cap in each market.",
-    "loadingData": "Loading market data... Please wait",
-    "empty": "There is no market data to show right now.",
+    "title": "Largest Companies by Market Cap",
+    "subtitle": "The top 100 in each market, from highest to lowest market cap.",
+    "region": "Market region",
+    "empty": "Market cap rankings are currently unavailable.",
     "us": "US",
     "kr": "Korea",
     "quotesAsOf": "Quotes as of {{date}} {{zone}}",
+    "referenceAsOf": "Reference snapshot from {{date}} {{zone}}",
     "marketCap": "Market cap {{value}}"
   },
   "auth": {

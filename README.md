@@ -6,11 +6,17 @@ Paper trading for Korean and US stocks, with separate investment challenges and 
 
 Choose a starting balance and duration, trade virtual KRW/USD funds, and compare results with the KOSPI and S&P 500. Prices come from Yahoo through yfinance; orders and money are simulated, with no brokerage execution.
 
-Try `demo` / `demo1234`. This shared demo is read-only. Create your own account to trade or start a game. Free hosting can make the first request slow.
+## Try the public demo
 
-<img src="docs/screenshots/performance-benchmark.png" width="900" alt="An active paper-trading game beside its benchmark comparison">
+Sign in with username `demo` and password `demo1234`. The shared account is read-only. Browse three active strategies (US Tech Momentum, Global Balanced Core and Korea Dividend Value) and three past games. Create your own account to start a game or place simulated trades. The first sign-in can take longer while the free server wakes up. [Open the demo sign-in](https://stock-game-gray.vercel.app/login)
 
-Screenshot uses fixed test fixtures, not production user data.
+<img src="docs/screenshots/demo-games.png" width="900" alt="The public demo showing three active strategies and three past games">
+
+The Market tab shows the 100 largest companies by market cap in each supported US and Korean market. The list refreshes on demand and displays the quote date. If a refresh is slow or the provider is unavailable, the page can show a dated, read-only reference snapshot.
+
+<img src="docs/screenshots/market-cap-ranking.png" width="900" alt="The US market cap ranking showing company names, market caps, prices and its reference date">
+
+[Demo sign-in screenshot](docs/screenshots/auth-showcase.png) · [Benchmark comparison with test data](docs/screenshots/performance-benchmark.png)
 
 ## Engineering decisions
 

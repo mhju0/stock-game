@@ -7,6 +7,8 @@ import { formatMoney } from "../utils/formatters";
 import { gamePath } from "../sessionRoutes";
 
 const RANKING_REFRESH_WAIT_MS = 60000;
+const RANKING_REQUEST_TIMEOUT_MS = 90000;
+const REFERENCE_DELAY_MS = 4000;
 
 function Market() {
   const { t, i18n } = useTranslation();
@@ -22,37 +24,76 @@ function Market() {
     let current = true
     let retryTimer
     let refreshDeadline
+    let hasRanking = false
+    let referenceRequest
+    let referenceAttempts = 0
+    const controller = new AbortController()
+    const requestDeadline = performance.now() + RANKING_REQUEST_TIMEOUT_MS
+    const requestTimeout = setTimeout(() => controller.abort(), RANKING_REQUEST_TIMEOUT_MS)
     setLoading(true);
     setError("");
 
+    function showReference() {
+      if (referenceRequest) return referenceRequest
+      if (referenceAttempts >= 2 || controller.signal.aborted) return Promise.resolve(false)
+      referenceAttempts += 1
+      referenceRequest = apiFetch(`/market/popular/${market}/reference`, { signal: controller.signal }).then(reference => {
+        if (!reference?.is_reference) {
+          referenceRequest = undefined
+          return false
+        }
+        if (!current || hasRanking) return false
+        setRanking(reference)
+        return true
+      })
+      return referenceRequest
+    }
+
+    const referenceTimer = setTimeout(showReference, REFERENCE_DELAY_MS)
+
     async function fetchRanking(retries = 0) {
       let failure
-      const data = await apiFetch(`/market/popular/${market}`, {}, (message, metadata) => {
+      const data = await apiFetch(`/market/popular/${market}`, { signal: controller.signal }, (message, metadata) => {
         failure = { message, status: metadata?.status }
       })
       if (!current) return
-      const delay = retries === 0 ? 1500 : 3000
       const inProgress = failure?.message === 'Market ranking refresh is in progress'
+      const maxDelay = inProgress ? 10000 : 3000
+      const backoff = Math.min(1500 * 2 ** retries, maxDelay)
       const now = Date.now()
       if (inProgress) refreshDeadline ??= now + RANKING_REFRESH_WAIT_MS
-      if (failure?.status === 503 && failure.message !== 'Market ranking is temporarily unavailable' &&
-          (inProgress ? now + delay < refreshDeadline : retries < 2)) {
+      if (!controller.signal.aborted && failure?.status === 503 && failure.message !== 'Market ranking is temporarily unavailable' &&
+          (inProgress ? now < refreshDeadline : retries < 2)) {
+        const remaining = Math.max(0, requestDeadline - performance.now())
+        const delay = Math.min(remaining, inProgress ? Math.min(backoff, refreshDeadline - now) : backoff)
         retryTimer = setTimeout(() => fetchRanking(retries + 1), delay)
         return
       }
-      setError(failure?.message || "");
-      setRanking(data);
-      setLoading(false);
+      hasRanking = Boolean(data)
+      clearTimeout(referenceTimer)
+      if (data) {
+        setRanking(data)
+      } else {
+        const displayed = await showReference() || (current && await showReference())
+        if (current && !displayed) setError(failure?.message || "");
+      }
+      clearTimeout(requestTimeout)
+      controller.abort()
+      if (current) setLoading(false);
     }
 
     fetchRanking()
     return () => {
       current = false
+      controller.abort()
+      clearTimeout(requestTimeout)
       clearTimeout(retryTimer)
+      clearTimeout(referenceTimer)
     }
   }, [market, attempt]);
 
   const stocks = ranking?.stocks ?? [];
+  const StockRow = ranking?.is_reference ? 'div' : 'button';
   const locale = i18n.language === 'ko' ? 'ko-KR' : 'en-US';
   const marketTime = new Intl.DateTimeFormat(locale, {
     dateStyle: 'medium', timeStyle: 'short',
@@ -72,16 +113,20 @@ function Market() {
     <div>
       <div className="page-header utility-page-header">
         <div className="page-header-copy">
-          <div className="page-eyebrow">{t('market.eyebrow')}</div>
           <h1 className="page-title">{t('market.title')}</h1>
           <p className="page-subtitle">{t('market.subtitle')}</p>
         </div>
-        <div className="segmented-control market-region-toggle" role="group" aria-label={t('market.title')}>
+        <div className="segmented-control market-region-toggle" role="group" aria-label={t('market.region')}>
           {["US", "KR"].map((m) => (
             <button
               key={m}
               className={`btn segmented-button ${market === m ? 'segmented-button-selected' : ''}`}
-              onClick={() => setMarket(m)}
+              onClick={() => {
+                if (m === market) return
+                setLoading(true)
+                setRanking(null)
+                setMarket(m)
+              }}
               aria-pressed={market === m}
             >
               {m === "US" ? t("market.us") : t("market.kr")}
@@ -90,9 +135,9 @@ function Market() {
         </div>
       </div>
 
-      {loading ? (
+      {loading && !ranking ? (
         <div className="empty-state">{t("common.loading")}</div>
-      ) : error ? (
+      ) : error && !ranking ? (
         <div className="card" style={{ textAlign: 'center', padding: 40 }}>
           <p style={{ color: 'var(--negative)', marginBottom: 12 }}>{t('common.loadError')}</p>
           <button className="btn btn-primary" onClick={() => setAttempt(attempt + 1)}>{t('common.retry')}</button>
@@ -103,10 +148,17 @@ function Market() {
         </div>
       ) : (
         <div className="card">
-          <p className="market-ranking-date">{t('market.quotesAsOf', {
-            date: marketTime.format(new Date(ranking.as_of)),
-            zone: market === 'US' ? 'ET' : 'KST',
-          })}</p>
+          <div className="market-ranking-meta">
+            <p className="market-ranking-date">{t(ranking.is_reference ? 'market.referenceAsOf' : 'market.quotesAsOf', {
+              date: marketTime.format(new Date(ranking.as_of)),
+              zone: market === 'US' ? 'ET' : 'KST',
+            })}</p>
+            {ranking.is_reference && (
+              <button type="button" className="btn" disabled={loading} onClick={() => setAttempt(attempt + 1)}>
+                {t(loading ? 'common.loading' : 'common.retry')}
+              </button>
+            )}
+          </div>
           {stocks.map((s) => {
             const name = getStockName(s.ticker, s.name, i18n.language);
             const formattedCap = compactCap.format(s.market_cap);
@@ -114,12 +166,14 @@ function Market() {
               ? `${s.change_pct >= 0 ? '+' : ''}${s.change_pct.toFixed(2)}%`
               : '—';
             return (
-              <button
+              <StockRow
                 key={s.ticker}
-                type="button"
-                className="interactive-row market-ranked-stock"
-                onClick={() => openStockDetails(s.ticker)}
-                aria-label={`${s.rank}. ${name}, ${t('market.marketCap', { value: formattedCap })}, ${formatMoney(s.price, s.currency)}, ${Number.isFinite(s.change_pct) ? change : t('common.unavailable')}. ${t('stock.viewDetails')}`}
+                className={ranking.is_reference ? 'market-ranked-stock' : 'interactive-row market-ranked-stock'}
+                {...(!ranking.is_reference && {
+                  type: 'button',
+                  onClick: () => openStockDetails(s.ticker),
+                  'aria-label': `${s.rank}. ${name}, ${t('market.marketCap', { value: formattedCap })}, ${formatMoney(s.price, s.currency)}, ${Number.isFinite(s.change_pct) ? change : t('common.unavailable')}. ${t('stock.viewDetails')}`,
+                })}
               >
                 <span className="market-stock-rank numeric">{s.rank}</span>
                 <div className="market-stock-identity">
@@ -130,7 +184,7 @@ function Market() {
                   <strong>{formatMoney(s.price, s.currency)}</strong>
                   <span className={Number.isFinite(s.change_pct) ? (s.change_pct >= 0 ? 'positive' : 'negative') : ''}>{change}</span>
                 </div>
-              </button>
+              </StockRow>
             );
           })}
         </div>

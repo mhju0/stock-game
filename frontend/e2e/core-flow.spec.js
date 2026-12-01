@@ -656,6 +656,7 @@ test('shows all 100 ranked stocks independently in both markets on mobile', asyn
   await seedAuthenticatedUser(page)
   await page.setViewportSize({ width: 390, height: 844 })
   let krRequests = 0
+  await page.route('**/market/popular/KR/reference', route => route.abort())
   await page.route('**/market/popular/*', async (route) => {
     const kr = route.request().url().endsWith('/KR')
     if (kr) {
@@ -666,6 +667,9 @@ test('shows all 100 ranked stocks independently in both markets on mobile', asyn
       if (krRequests === 2) {
         await page.clock.setFixedTime(new Date('2026-08-31T00:00:59Z'))
       }
+      if (krRequests === 3) {
+        await page.clock.setFixedTime(new Date('2026-08-31T00:01:58.500Z'))
+      }
       if (krRequests <= 3) {
         return route.fulfill({ status: 503, json: { detail: 'Market ranking refresh is in progress' } })
       }
@@ -673,6 +677,7 @@ test('shows all 100 ranked stocks independently in both markets on mobile', asyn
     return route.fulfill({
       json: {
         as_of: '2026-08-31T20:00:00Z',
+        is_reference: kr,
         stocks: Array.from({ length: 100 }, (_, i) => ({
           ticker: `${kr ? 'K' : 'U'}${i}`,
           name: `${kr ? 'Korean' : 'US'} company ${i + 1}`,
@@ -684,15 +689,113 @@ test('shows all 100 ranked stocks independently in both markets on mobile', asyn
     })
   })
   await page.goto('/games/101/market')
-  await expect(page.getByRole('heading', { name: 'Popular stocks' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Largest Companies by Market Cap' })).toBeVisible()
   await expect(page.locator('.market-ranked-stock')).toHaveCount(100)
   await expect(page.locator('.market-ranked-stock').last()).toContainText('US company 100')
+  await expect(page.locator('.market-ranked-stock').first()).toHaveCSS('display', 'grid')
+  await expect(page.getByText(/^Quotes as of/)).toBeVisible()
   await page.getByRole('button', { name: 'Korea', exact: true }).click()
   await expect(page.locator('.market-ranked-stock').last()).toContainText('Korean company 100', { timeout: 15000 })
   await expect(page.locator('.market-ranked-stock')).toHaveCount(100)
+  await expect(page.getByText(/^Reference snapshot from/)).toBeVisible()
+  await expect(page.locator('.market-ranked-stock').first()).toHaveCSS('display', 'grid')
+  await expect(page.getByRole('button', { name: /View details/ })).toHaveCount(0)
   expect(krRequests).toBe(4)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
+
+test('shows the dated reference while Yahoo is slow and replaces it with available quotes', async ({ page }) => {
+  await seedAuthenticatedUser(page)
+  const stock = { ...appleHolding, rank: 1, price: 185, change_pct: 1.37 }
+  const live = { as_of: '2026-12-01T21:00:00Z', stocks: [stock] }
+  const reference = { ...live, as_of: '2026-11-30T21:00:00Z', is_reference: true }
+  const { promise, resolve } = Promise.withResolvers()
+  await page.route('**/market/popular/US', async route => {
+    await promise
+    await route.fulfill({ json: live })
+  })
+  await page.route('**/market/popular/US/reference', route => route.fulfill({ json: reference }))
+
+  try {
+    await page.goto('/games/101/market')
+    await expect(page.getByText(/^Reference snapshot from/)).toBeVisible({ timeout: 10000 })
+    await expect(page.locator('.market-ranked-stock')).toContainText('Apple')
+    await expect(page.getByRole('button', { name: /Apple.*View details/ })).toHaveCount(0)
+  } finally {
+    resolve()
+  }
+  await expect(page.getByText(/^Quotes as of/)).toBeVisible()
+  await expect(page.getByRole('button', { name: /Apple.*View details/ })).toBeVisible()
+})
+
+test('falls back to the dated reference after a fast ranking failure', async ({ page }) => {
+  await seedAuthenticatedUser(page)
+  const stocks = [{ ...appleHolding, rank: 1, price: 185 }]
+  const stalled = Promise.withResolvers()
+  let provider = 'unavailable'
+  await page.route('**/market/popular/US', async route => {
+    if (provider === 'stalled') {
+      await stalled.promise
+      return route.abort().catch(() => {})
+    }
+    if (provider === 'unavailable') return route.abort()
+    return route.fulfill({ json: { as_of: '2026-12-01T21:00:00Z', stocks } })
+  })
+  await page.route('**/market/popular/US/reference', route => route.fulfill({
+    json: { as_of: '2026-11-30T21:00:00Z', is_reference: true, stocks },
+  }))
+  await page.goto('/games/101/market')
+  await expect(page.getByText(/^Reference snapshot from/)).toBeVisible()
+  await expect(page.locator('.market-ranked-stock')).toContainText('Apple')
+  await page.clock.install({ time: new Date() })
+  const retry = page.getByRole('button', { name: 'Try again', exact: true })
+  try {
+    provider = 'stalled'
+    await retry.click()
+    await expect(page.getByText(/^Reference snapshot from/)).toBeVisible()
+    await expect(retry).toHaveCount(0)
+    await page.clock.fastForward(91_000)
+    await expect(retry).toBeEnabled()
+  } finally {
+    stalled.resolve()
+  }
+  provider = 'available'
+  await retry.click()
+  await expect(page.getByText(/^Quotes as of/)).toBeVisible()
+})
+
+for (const failureTiming of ['immediate', 'delayed']) {
+  test(`retries the reference after an initial ${failureTiming} failure`, async ({ page }) => {
+    await seedAuthenticatedUser(page)
+    const primary = Promise.withResolvers()
+    let referenceAttempts = 0
+    await page.route('**/market/popular/US', async route => {
+      await primary.promise
+      await route.abort().catch(() => {})
+    })
+    await page.route('**/market/popular/US/reference', async route => {
+      referenceAttempts += 1
+      if (referenceAttempts === 1) {
+        await route.abort()
+        primary.resolve()
+        return
+      }
+      await route.fulfill({
+        json: { as_of: '2026-11-30T21:00:00Z', is_reference: true, stocks: [{ ...appleHolding, rank: 1, price: 185 }] },
+      })
+    })
+
+    if (failureTiming === 'immediate') primary.resolve()
+
+    try {
+      await page.goto('/games/101/market')
+      await expect(page.getByText(/^Reference snapshot from/)).toBeVisible({ timeout: 10000 })
+      expect(referenceAttempts).toBe(2)
+    } finally {
+      primary.resolve()
+    }
+  })
+}
 
 test('keeps malformed session deep links recoverable through My Games', async ({ page }) => {
   await seedAuthenticatedUser(page)
@@ -801,7 +904,7 @@ test('keeps secondary workspaces clear and connected', async ({ page }, testInfo
   await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeVisible()
 
   await page.locator('.app-sidebar').getByRole('link', { name: 'Market' }).click()
-  await expect(page.getByRole('heading', { name: 'Popular stocks' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Largest Companies by Market Cap' })).toBeVisible()
   const marketRow = page.getByRole('button', { name: /Apple.*View details/ })
   await expect(marketRow.getByText('1', { exact: true })).toBeVisible()
 

@@ -250,14 +250,14 @@
     "activityActive": "거래 기록이 쌓여 흐름을 볼 수 있어요."
   },
   "market": {
-    "eyebrow": "시장 흐름",
-    "title": "인기 종목",
-    "subtitle": "미국과 한국 시장에서 시가총액 상위 100개 종목을 볼 수 있어요.",
-    "loadingData": "시세 데이터 로딩 중... 잠시만 기다려주세요",
-    "empty": "지금은 표시할 시세 데이터가 없어요.",
+    "title": "시가총액 순위",
+    "subtitle": "미국과 한국 시장의 시가총액 상위 100개 종목을 큰 순서대로 보여드려요.",
+    "region": "시장 선택",
+    "empty": "지금은 시가총액 순위를 표시할 수 없어요.",
     "us": "미국",
     "kr": "한국",
     "quotesAsOf": "시세 기준 {{date}} {{zone}}",
+    "referenceAsOf": "참고용 순위 · {{date}} {{zone}} 기준",
     "marketCap": "시가총액 {{value}}"
   },
   "auth": {
