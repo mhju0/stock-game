@@ -202,6 +202,8 @@ def test_cold_concurrent_read_distinguishes_in_flight_refresh_from_failure(monke
     reference = market_service.get_popular_market("US", now=now)
     assert reference["is_reference"] is True
     assert len(reference["stocks"]) == 100
+    with ranking.lock, pytest.raises(market_service.MarketRankingInProgress):
+        market_service.get_popular_market("US", now=now.replace(minute=22))
 
 
 def test_reference_list_is_replaced_when_the_provider_recovers(monkeypatch):

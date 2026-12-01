@@ -23,20 +23,23 @@ function Market() {
     let current = true
     let retryTimer
     let refreshDeadline
-    let hasReference = false
     let hasRanking = false
+    let referenceRequest
     setLoading(true);
     setRanking(null);
     setError("");
 
-    const referenceTimer = setTimeout(async () => {
-      const reference = await apiFetch(`/market/popular/${market}/reference`)
-      if (!current || hasRanking || !reference?.is_reference) return
-      hasReference = true
-      setRanking(reference)
-      setError("")
-      setLoading(false)
-    }, REFERENCE_DELAY_MS)
+    function showReference() {
+      referenceRequest ??= apiFetch(`/market/popular/${market}/reference`).then(reference => {
+        if (!current || hasRanking || !reference?.is_reference) return false
+        setRanking(reference)
+        setLoading(false)
+        return true
+      })
+      return referenceRequest
+    }
+
+    const referenceTimer = setTimeout(showReference, REFERENCE_DELAY_MS)
 
     async function fetchRanking(retries = 0) {
       let failure
@@ -57,11 +60,12 @@ function Market() {
       }
       hasRanking = Boolean(data)
       clearTimeout(referenceTimer)
-      if (data || !hasReference) {
+      if (data) {
+        setRanking(data)
+      } else if (!(await showReference()) && current) {
         setError(failure?.message || "");
-        setRanking(data);
       }
-      setLoading(false);
+      if (current) setLoading(false);
     }
 
     fetchRanking()

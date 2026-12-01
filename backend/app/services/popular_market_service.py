@@ -146,7 +146,7 @@ def get_popular_market(market: str, *, now: datetime | None = None, require_clos
 
     if not ranking.lock.acquire(blocking=False):
         snapshot = available_snapshot()
-        if snapshot is None:
+        if snapshot is None or snapshot.get("is_reference"):
             raise MarketRankingInProgress
         return snapshot
     try:
