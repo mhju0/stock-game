@@ -1032,13 +1032,16 @@ The API refreshes after the exchange's close window and reuses its in-process ca
 If a refresh fails, a running worker can still serve its last complete list and quote time.
 With an empty cache, it can serve the labeled reference snapshot from the same Yahoo Finance
 screener. The bundled snapshot contains 100 companies per market, from the US close of
-2026-11-30 and the Korean close of 2026-12-01. The reference remains visible until the
-provider confirms a closing list. Bundled listings are for display and do not
+2026-11-30 and the Korean close of 2026-12-01. A closing list or at least 90 quotes
+as recent as the reference can replace it. Bundled listings are for display and do not
 provide exchange eligibility evidence for trades. The browser requests the read-only
 reference view if the primary request fails or is still pending after four seconds.
 Visitors can retry after a refresh finishes with the reference list still visible.
 Retrying the same market keeps its reference list visible. The browser stops waiting
 after 90 seconds and lets the visitor retry again.
+
+The ranking excludes Quhuo quotes whose implied share count exceeds the issuer's
+post-consolidation authorized shares. [Share consolidation](https://www.sec.gov/Archives/edgar/data/1781193/000121390026078134/ea0297627-6k_quhuo.htm) · [Authorized capital](https://www.sec.gov/Archives/edgar/data/1781193/000121390026054568/ea0289522-f3a1_quhuo.htm)
 
 Removed the ranking workflow's five weekday triggers after its first run timed out and
 received two HTTP 503 responses. Ranking requests now come from visitors and API callers.

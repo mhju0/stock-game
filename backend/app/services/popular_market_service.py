@@ -19,6 +19,8 @@ REFRESH_RULES = {
     "KR": ("XKRX", "KRW", SUPPORTED_KR_EXCHANGES),
 }
 CLOSING_QUOTE_THRESHOLD = 90
+# Quhuo's July 2026 share consolidation left Yahoo's screener with a stale share count.
+QUHUO_AUTHORIZED_SHARES = 1_200_000_000
 # KRX notices issued after the pinned calendar's schedule was published.
 KRX_CLOSE_OVERRIDES = {
     date(2026, 6, 3): None,
@@ -82,7 +84,7 @@ def _number(value) -> float | None:
     return float(value) if type(value) in (int, float) and math.isfinite(value) else None
 
 
-def _make_snapshot(market: str, quotes: list[dict]) -> tuple[dict, list[float]] | None:
+def _make_snapshot(market: str, quotes: list[dict]) -> tuple[dict, list[float], list[float]] | None:
     _, currency, exchanges = REFRESH_RULES[market]
     candidates = []
     for quote in quotes:
@@ -97,6 +99,8 @@ def _make_snapshot(market: str, quotes: list[dict]) -> tuple[dict, list[float]] 
         price = _number(quote.get("regularMarketPrice"))
         timestamp = _number(quote.get("regularMarketTime"))
         if not cap or cap < 0 or not price or price < 0 or not timestamp or not 0 < timestamp < 4_000_000_000:
+            continue
+        if ticker == "QH" and cap > price * QUHUO_AUTHORIZED_SHARES:
             continue
         issuer = quote.get("longName")
         issuer_key = issuer.strip().casefold() if isinstance(issuer, str) and issuer.strip() else ticker
@@ -131,7 +135,7 @@ def _make_snapshot(market: str, quotes: list[dict]) -> tuple[dict, list[float]] 
             return {
                 "stocks": list(listings.values()),
                 "as_of": datetime.fromtimestamp(max(timestamps), timezone.utc).isoformat(),
-            }, closed_timestamps
+            }, timestamps, closed_timestamps
     return None
 
 
@@ -156,11 +160,11 @@ def get_popular_market(market: str, *, now: datetime | None = None, require_clos
         _, _, exchanges = REFRESH_RULES[market]
         fresh = _make_snapshot(market, fetch_market_cap_quotes(market, exchanges))
         if fresh:
-            snapshot, timestamps = fresh
+            snapshot, timestamps, closed_timestamps = fresh
             earliest = (close - timedelta(minutes=2)).timestamp()
             next_day = datetime.combine(session + timedelta(days=1), time.min, close.tzinfo)
             latest = next_day.timestamp()
-            if sum(earliest <= stamp < latest for stamp in timestamps) >= CLOSING_QUOTE_THRESHOLD:
+            if sum(earliest <= stamp < latest for stamp in closed_timestamps) >= CLOSING_QUOTE_THRESHOLD:
                 ranking.snapshot = snapshot
                 ranking.session = session
                 ranking.next_attempt = None
@@ -170,8 +174,14 @@ def get_popular_market(market: str, *, now: datetime | None = None, require_clos
             reference = get_market_reference(market)
             if datetime.fromisoformat(reference["as_of"]) <= now:
                 ranking.snapshot = reference
-        if fresh and not (ranking.snapshot or {}).get("is_reference"):
-            if not ranking.snapshot or snapshot["as_of"] >= ranking.snapshot["as_of"]:
+        if fresh:
+            if not ranking.snapshot:
+                ranking.snapshot = snapshot
+            elif ranking.snapshot.get("is_reference"):
+                reference_time = datetime.fromisoformat(ranking.snapshot["as_of"]).timestamp()
+                if sum(reference_time <= stamp <= now.timestamp() for stamp in timestamps) >= CLOSING_QUOTE_THRESHOLD:
+                    ranking.snapshot = snapshot
+            elif snapshot["as_of"] >= ranking.snapshot["as_of"]:
                 ranking.snapshot = snapshot
 
         ranking.next_attempt = now + timedelta(seconds=60)

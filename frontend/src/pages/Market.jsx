@@ -27,6 +27,7 @@ function Market() {
     let hasRanking = false
     let referenceRequest
     const controller = new AbortController()
+    const requestDeadline = performance.now() + RANKING_REQUEST_TIMEOUT_MS
     const requestTimeout = setTimeout(() => controller.abort(), RANKING_REQUEST_TIMEOUT_MS)
     setLoading(true);
     setError("");
@@ -53,9 +54,10 @@ function Market() {
       const backoff = Math.min(1500 * 2 ** retries, maxDelay)
       const now = Date.now()
       if (inProgress) refreshDeadline ??= now + RANKING_REFRESH_WAIT_MS
-      if (failure?.status === 503 && failure.message !== 'Market ranking is temporarily unavailable' &&
+      if (!controller.signal.aborted && failure?.status === 503 && failure.message !== 'Market ranking is temporarily unavailable' &&
           (inProgress ? now < refreshDeadline : retries < 2)) {
-        const delay = inProgress ? Math.min(backoff, refreshDeadline - now) : backoff
+        const remaining = Math.max(0, requestDeadline - performance.now())
+        const delay = Math.min(remaining, inProgress ? Math.min(backoff, refreshDeadline - now) : backoff)
         retryTimer = setTimeout(() => fetchRanking(retries + 1), delay)
         return
       }

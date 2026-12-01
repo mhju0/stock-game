@@ -36,6 +36,7 @@ def test_popular_api_returns_100_ranked_listings_per_market(client, monkeypatch)
     rows["US"] += [
         {**rows["US"][-1], "symbol": "OTHER"},
         {**rows["US"][-1], "symbol": "OTC", "exchange": "PNK", "marketCap": 123456789},
+        {**rows["US"][-1], "symbol": "QH", "marketCap": 283_451_326_464, "regularMarketPrice": 3.22},
     ]
     monkeypatch.setattr(market_service, "_rankings", {m: market_service.MarketRanking() for m in rows})
     monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda market, _: rows[market])
@@ -51,6 +52,7 @@ def test_popular_api_returns_100_ranked_listings_per_market(client, monkeypatch)
         )
         assert {row["currency"] for row in stocks} == {currency}
         assert "OTC" not in {row["ticker"] for row in stocks}
+        assert "QH" not in {row["ticker"] for row in stocks}
         assert sum(row["name"] == "Company 119" for row in stocks) == 1
 
 
@@ -240,3 +242,15 @@ def test_reference_tickers_cannot_confirm_exchange_eligibility(monkeypatch):
     reference = market_service.get_popular_market("US", now=now)
     ticker = next(row["ticker"] for row in reference["stocks"] if row["ticker"] not in stock_service.US_STOCK_NAMES_EN)
     assert stock_service.get_stock_info(ticker) is None
+
+
+def test_current_intraday_quotes_replace_an_older_reference_without_confirming_the_close(monkeypatch):
+    now = datetime(2026, 12, 8, 17, 0, tzinfo=timezone.utc)
+    running = [{**row, "marketState": "REGULAR"} for row in quotes(now)]
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: running)
+
+    assert market_service.get_popular_market("US", now=now, require_close=True) is None
+    current = market_service.get_popular_market("US", now=now)
+    assert not current.get("is_reference")
+    assert current["as_of"] == now.isoformat()
