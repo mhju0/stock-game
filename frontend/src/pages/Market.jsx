@@ -34,7 +34,11 @@ function Market() {
 
     function showReference() {
       referenceRequest ??= apiFetch(`/market/popular/${market}/reference`, { signal: controller.signal }).then(reference => {
-        if (!current || hasRanking || !reference?.is_reference) return false
+        if (!reference?.is_reference) {
+          referenceRequest = undefined
+          return false
+        }
+        if (!current || hasRanking) return false
         setRanking(reference)
         return true
       })
@@ -65,8 +69,12 @@ function Market() {
       clearTimeout(referenceTimer)
       if (data) {
         setRanking(data)
-      } else if (!(await showReference()) && current) {
-        setError(failure?.message || "");
+      } else {
+        const referenceAlreadyStarted = Boolean(referenceRequest)
+        if (!(await showReference()) && current &&
+            (!referenceAlreadyStarted || controller.signal.aborted || !(await showReference()))) {
+          setError(failure?.message || "");
+        }
       }
       clearTimeout(requestTimeout)
       controller.abort()

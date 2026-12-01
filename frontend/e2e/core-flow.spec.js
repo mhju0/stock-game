@@ -764,6 +764,35 @@ test('falls back to the dated reference after a fast ranking failure', async ({ 
   await expect(page.getByText(/^Quotes as of/)).toBeVisible()
 })
 
+test('retries the reference after both initial ranking requests fail', async ({ page }) => {
+  await seedAuthenticatedUser(page)
+  const primary = Promise.withResolvers()
+  let referenceAttempts = 0
+  await page.route('**/market/popular/US', async route => {
+    await primary.promise
+    await route.abort().catch(() => {})
+  })
+  await page.route('**/market/popular/US/reference', async route => {
+    referenceAttempts += 1
+    if (referenceAttempts === 1) {
+      await route.abort()
+      primary.resolve()
+      return
+    }
+    await route.fulfill({
+      json: { as_of: '2026-11-30T21:00:00Z', is_reference: true, stocks: [{ ...appleHolding, rank: 1, price: 185 }] },
+    })
+  })
+
+  try {
+    await page.goto('/games/101/market')
+    await expect(page.getByText(/^Reference snapshot from/)).toBeVisible({ timeout: 10000 })
+    expect(referenceAttempts).toBe(2)
+  } finally {
+    primary.resolve()
+  }
+})
+
 test('keeps malformed session deep links recoverable through My Games', async ({ page }) => {
   await seedAuthenticatedUser(page)
   await page.route('**/game/sessions/%', (route) => route.fulfill({

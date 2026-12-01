@@ -6,6 +6,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
+from time import monotonic
 from exchange_calendars import get_calendar
 
 from app.schemas import TICKER_PATTERN
@@ -141,6 +142,7 @@ def _make_snapshot(market: str, quotes: list[dict]) -> tuple[dict, list[float], 
 
 def get_popular_market(market: str, *, now: datetime | None = None, require_close: bool = False) -> dict | None:
     """Keep the last complete list if a refresh fails or returns older quotes."""
+    started = monotonic()
     now = now or datetime.now(timezone.utc)
     session, close = _latest_published_close(market, now)
     ranking = _rankings[market]
@@ -179,7 +181,8 @@ def get_popular_market(market: str, *, now: datetime | None = None, require_clos
                 ranking.snapshot = snapshot
             elif ranking.snapshot.get("is_reference"):
                 reference_time = datetime.fromisoformat(ranking.snapshot["as_of"]).timestamp()
-                if sum(reference_time <= stamp <= now.timestamp() for stamp in timestamps) >= CLOSING_QUOTE_THRESHOLD:
+                received_time = now.timestamp() + (monotonic() - started)
+                if sum(reference_time <= stamp <= received_time for stamp in timestamps) >= CLOSING_QUOTE_THRESHOLD:
                     ranking.snapshot = snapshot
             elif snapshot["as_of"] >= ranking.snapshot["as_of"]:
                 ranking.snapshot = snapshot

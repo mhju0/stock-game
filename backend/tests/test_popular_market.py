@@ -1,5 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from threading import Event
 
 import pytest
@@ -246,11 +246,14 @@ def test_reference_tickers_cannot_confirm_exchange_eligibility(monkeypatch):
 
 def test_current_intraday_quotes_replace_an_older_reference_without_confirming_the_close(monkeypatch):
     now = datetime(2026, 12, 8, 17, 0, tzinfo=timezone.utc)
-    running = [{**row, "marketState": "REGULAR"} for row in quotes(now)]
+    quote_time = now + timedelta(seconds=1)
+    running = [{**row, "marketState": "REGULAR"} for row in quotes(quote_time)]
+    clock = iter([100.0, 102.0, 102.0])
+    monkeypatch.setattr(market_service, "monotonic", lambda: next(clock))
     monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
     monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: running)
 
     assert market_service.get_popular_market("US", now=now, require_close=True) is None
     current = market_service.get_popular_market("US", now=now)
     assert not current.get("is_reference")
-    assert current["as_of"] == now.isoformat()
+    assert current["as_of"] == quote_time.isoformat()
