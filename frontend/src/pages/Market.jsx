@@ -33,7 +33,6 @@ function Market() {
       referenceRequest ??= apiFetch(`/market/popular/${market}/reference`).then(reference => {
         if (!current || hasRanking || !reference?.is_reference) return false
         setRanking(reference)
-        setLoading(false)
         return true
       })
       return referenceRequest
@@ -114,7 +113,7 @@ function Market() {
         </div>
       </div>
 
-      {loading ? (
+      {loading && !ranking ? (
         <div className="empty-state">{t("common.loading")}</div>
       ) : error ? (
         <div className="card" style={{ textAlign: 'center', padding: 40 }}>
@@ -127,10 +126,17 @@ function Market() {
         </div>
       ) : (
         <div className="card">
-          <p className="market-ranking-date">{t(ranking.is_reference ? 'market.referenceAsOf' : 'market.quotesAsOf', {
-            date: marketTime.format(new Date(ranking.as_of)),
-            zone: market === 'US' ? 'ET' : 'KST',
-          })}</p>
+          <div className="market-ranking-meta">
+            <p className="market-ranking-date">{t(ranking.is_reference ? 'market.referenceAsOf' : 'market.quotesAsOf', {
+              date: marketTime.format(new Date(ranking.as_of)),
+              zone: market === 'US' ? 'ET' : 'KST',
+            })}</p>
+            {ranking.is_reference && (
+              <button type="button" className="btn" disabled={loading} onClick={() => setAttempt(attempt + 1)}>
+                {t(loading ? 'common.loading' : 'common.retry')}
+              </button>
+            )}
+          </div>
           {stocks.map((s) => {
             const name = getStockName(s.ticker, s.name, i18n.language);
             const formattedCap = compactCap.format(s.market_cap);

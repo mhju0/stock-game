@@ -730,13 +730,21 @@ test('shows the dated reference while Yahoo is slow and replaces it with availab
 
 test('falls back to the dated reference after a fast ranking failure', async ({ page }) => {
   await seedAuthenticatedUser(page)
-  await page.route('**/market/popular/US', route => route.abort())
+  const stocks = [{ ...appleHolding, rank: 1, price: 185 }]
+  let providerAvailable = false
+  await page.route('**/market/popular/US', route => {
+    if (!providerAvailable) return route.abort()
+    return route.fulfill({ json: { as_of: '2026-12-01T21:00:00Z', stocks } })
+  })
   await page.route('**/market/popular/US/reference', route => route.fulfill({
-    json: { as_of: '2026-11-30T21:00:00Z', is_reference: true, stocks: [{ ...appleHolding, rank: 1, price: 185 }] },
+    json: { as_of: '2026-11-30T21:00:00Z', is_reference: true, stocks },
   }))
   await page.goto('/games/101/market')
   await expect(page.getByText(/^Reference snapshot from/)).toBeVisible()
   await expect(page.locator('.market-ranked-stock')).toContainText('Apple')
+  providerAvailable = true
+  await page.getByRole('button', { name: 'Try again', exact: true }).click()
+  await expect(page.getByText(/^Quotes as of/)).toBeVisible()
 })
 
 test('keeps malformed session deep links recoverable through My Games', async ({ page }) => {

@@ -170,8 +170,9 @@ def get_popular_market(market: str, *, now: datetime | None = None, require_clos
             reference = get_market_reference(market)
             if datetime.fromisoformat(reference["as_of"]) <= now:
                 ranking.snapshot = reference
-        if fresh and (not ranking.snapshot or snapshot["as_of"] >= ranking.snapshot["as_of"]):
-            ranking.snapshot = snapshot
+        if fresh and not (ranking.snapshot or {}).get("is_reference"):
+            if not ranking.snapshot or snapshot["as_of"] >= ranking.snapshot["as_of"]:
+                ranking.snapshot = snapshot
 
         ranking.next_attempt = now + timedelta(seconds=60)
         return available_snapshot()

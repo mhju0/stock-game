@@ -27,8 +27,12 @@ def quotes(at, *, market="US"):
 
 
 def test_popular_api_returns_100_ranked_listings_per_market(client, monkeypatch):
-    now = datetime.now(timezone.utc)
-    rows = {market: quotes(now, market=market) for market in ("US", "KR")}
+    closes = {
+        "US": datetime.fromisoformat("2026-12-01T16:00:00-05:00"),
+        "KR": datetime.fromisoformat("2026-12-01T15:30:00+09:00"),
+    }
+    monkeypatch.setattr(market_service, "_latest_published_close", lambda market, _: (closes[market].date(), closes[market]))
+    rows = {market: quotes(close, market=market) for market, close in closes.items()}
     rows["US"] += [
         {**rows["US"][-1], "symbol": "OTHER"},
         {**rows["US"][-1], "symbol": "OTC", "exchange": "PNK", "marketCap": 123456789},
@@ -87,7 +91,7 @@ def test_us_cache_refreshes_after_local_close_and_reuses_last_good_list(monkeypa
 
 
 def test_ranked_us_listing_has_a_detail_fallback_when_metadata_is_down(monkeypatch):
-    now = datetime.now(timezone.utc)
+    now = datetime(2026, 12, 1, 21, 20, tzinfo=timezone.utc)
     monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
     monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: quotes(now))
     monkeypatch.setattr(stock_service.market_data_provider, "get_ticker_metadata", lambda _: None)
@@ -209,7 +213,9 @@ def test_cold_concurrent_read_distinguishes_in_flight_refresh_from_failure(monke
 def test_reference_list_is_replaced_when_the_provider_recovers(monkeypatch):
     now = datetime(2026, 12, 1, 21, 20, tzinfo=timezone.utc)
     older_close = datetime(2026, 11, 27, 18, 0, tzinfo=timezone.utc)
-    fetches = iter([[], quotes(older_close), quotes(now.replace(minute=0))])
+    mixed = quotes(older_close)
+    mixed[-1]["regularMarketTime"] = int(now.replace(minute=0).timestamp())
+    fetches = iter([[], quotes(older_close), mixed, quotes(now.replace(minute=0))])
     monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
     monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: next(fetches))
 
@@ -217,7 +223,8 @@ def test_reference_list_is_replaced_when_the_provider_recovers(monkeypatch):
     assert reference["is_reference"] is True
     assert market_service.get_popular_market("US", now=now, require_close=True) is None
     assert market_service.get_popular_market("US", now=now.replace(minute=22)) is reference
-    latest = market_service.get_popular_market("US", now=now.replace(minute=24))
+    assert market_service.get_popular_market("US", now=now.replace(minute=24)) is reference
+    latest = market_service.get_popular_market("US", now=now.replace(minute=26))
     assert not latest.get("is_reference")
     assert latest["as_of"] > reference["as_of"]
 
