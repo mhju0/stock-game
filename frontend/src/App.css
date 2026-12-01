@@ -452,7 +452,7 @@ p,
   font-size: 13px;
 }
 
-.interactive-row.market-ranked-stock {
+.market-ranked-stock {
   display: grid;
   grid-template-columns: 3ch minmax(0, 1fr) auto;
   gap: clamp(8px, 2vw, 16px);
@@ -460,7 +460,6 @@ p,
   min-height: 60px;
   padding: 10px 0;
   border-bottom: 1px solid var(--border-light);
-  cursor: pointer;
 }
 
 .market-stock-rank,

@@ -7,6 +7,7 @@ import { formatMoney } from "../utils/formatters";
 import { gamePath } from "../sessionRoutes";
 
 const RANKING_REFRESH_WAIT_MS = 60000;
+const REFERENCE_DELAY_MS = 4000;
 
 function Market() {
   const { t, i18n } = useTranslation();
@@ -22,8 +23,20 @@ function Market() {
     let current = true
     let retryTimer
     let refreshDeadline
+    let hasReference = false
+    let hasRanking = false
     setLoading(true);
+    setRanking(null);
     setError("");
+
+    const referenceTimer = setTimeout(async () => {
+      const reference = await apiFetch(`/market/popular/${market}/reference`)
+      if (!current || hasRanking || !reference?.is_reference) return
+      hasReference = true
+      setRanking(reference)
+      setError("")
+      setLoading(false)
+    }, REFERENCE_DELAY_MS)
 
     async function fetchRanking(retries = 0) {
       let failure
@@ -42,8 +55,12 @@ function Market() {
         retryTimer = setTimeout(() => fetchRanking(retries + 1), delay)
         return
       }
-      setError(failure?.message || "");
-      setRanking(data);
+      hasRanking = Boolean(data)
+      clearTimeout(referenceTimer)
+      if (data || !hasReference) {
+        setError(failure?.message || "");
+        setRanking(data);
+      }
       setLoading(false);
     }
 
@@ -51,10 +68,12 @@ function Market() {
     return () => {
       current = false
       clearTimeout(retryTimer)
+      clearTimeout(referenceTimer)
     }
   }, [market, attempt]);
 
   const stocks = ranking?.stocks ?? [];
+  const StockRow = ranking?.is_reference ? 'div' : 'button';
   const locale = i18n.language === 'ko' ? 'ko-KR' : 'en-US';
   const marketTime = new Intl.DateTimeFormat(locale, {
     dateStyle: 'medium', timeStyle: 'short',
@@ -115,12 +134,14 @@ function Market() {
               ? `${s.change_pct >= 0 ? '+' : ''}${s.change_pct.toFixed(2)}%`
               : '—';
             return (
-              <button
+              <StockRow
                 key={s.ticker}
-                type="button"
-                className="interactive-row market-ranked-stock"
-                onClick={() => openStockDetails(s.ticker)}
-                aria-label={`${s.rank}. ${name}, ${t('market.marketCap', { value: formattedCap })}, ${formatMoney(s.price, s.currency)}, ${Number.isFinite(s.change_pct) ? change : t('common.unavailable')}. ${t('stock.viewDetails')}`}
+                className={ranking.is_reference ? 'market-ranked-stock' : 'interactive-row market-ranked-stock'}
+                {...(!ranking.is_reference && {
+                  type: 'button',
+                  onClick: () => openStockDetails(s.ticker),
+                  'aria-label': `${s.rank}. ${name}, ${t('market.marketCap', { value: formattedCap })}, ${formatMoney(s.price, s.currency)}, ${Number.isFinite(s.change_pct) ? change : t('common.unavailable')}. ${t('stock.viewDetails')}`,
+                })}
               >
                 <span className="market-stock-rank numeric">{s.rank}</span>
                 <div className="market-stock-identity">
@@ -131,7 +152,7 @@ function Market() {
                   <strong>{formatMoney(s.price, s.currency)}</strong>
                   <span className={Number.isFinite(s.change_pct) ? (s.change_pct >= 0 ? 'positive' : 'negative') : ''}>{change}</span>
                 </div>
-              </button>
+              </StockRow>
             );
           })}
         </div>

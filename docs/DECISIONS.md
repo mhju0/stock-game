@@ -1034,7 +1034,8 @@ With an empty cache, it can serve the labeled reference snapshot from the same Y
 screener. The bundled snapshot contains 100 companies per market, from the US close of
 2026-11-30 and the Korean close of 2026-12-01. The reference remains visible if an
 unconfirmed provider response is older. Bundled listings are for display and do not
-provide exchange eligibility evidence for trades.
+provide exchange eligibility evidence for trades. The browser requests the read-only
+reference view after four seconds if the primary request is still pending.
 
 Removed the ranking workflow's five weekday triggers after its first run timed out and
 received two HTTP 503 responses. Ranking requests now come from visitors and API callers.

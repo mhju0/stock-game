@@ -656,6 +656,7 @@ test('shows all 100 ranked stocks independently in both markets on mobile', asyn
   await seedAuthenticatedUser(page)
   await page.setViewportSize({ width: 390, height: 844 })
   let krRequests = 0
+  await page.route('**/market/popular/KR/reference', route => route.abort())
   await page.route('**/market/popular/*', async (route) => {
     const kr = route.request().url().endsWith('/KR')
     if (kr) {
@@ -696,8 +697,33 @@ test('shows all 100 ranked stocks independently in both markets on mobile', asyn
   await expect(page.locator('.market-ranked-stock').last()).toContainText('Korean company 100', { timeout: 15000 })
   await expect(page.locator('.market-ranked-stock')).toHaveCount(100)
   await expect(page.getByText(/^Reference snapshot from/)).toBeVisible()
+  await expect(page.getByRole('button', { name: /View details/ })).toHaveCount(0)
   expect(krRequests).toBe(4)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+})
+
+test('shows the dated reference while Yahoo is slow and replaces it with available quotes', async ({ page }) => {
+  await seedAuthenticatedUser(page)
+  const stock = { ...appleHolding, rank: 1, price: 185, change_pct: 1.37 }
+  const live = { as_of: '2026-12-01T21:00:00Z', stocks: [stock] }
+  const reference = { ...live, as_of: '2026-11-30T21:00:00Z', is_reference: true }
+  const { promise, resolve } = Promise.withResolvers()
+  await page.route('**/market/popular/US', async route => {
+    await promise
+    await route.fulfill({ json: live })
+  })
+  await page.route('**/market/popular/US/reference', route => route.fulfill({ json: reference }))
+
+  try {
+    await page.goto('/games/101/market')
+    await expect(page.getByText(/^Reference snapshot from/)).toBeVisible({ timeout: 10000 })
+    await expect(page.locator('.market-ranked-stock')).toContainText('Apple')
+    await expect(page.getByRole('button', { name: /Apple.*View details/ })).toHaveCount(0)
+  } finally {
+    resolve()
+  }
+  await expect(page.getByText(/^Quotes as of/)).toBeVisible()
+  await expect(page.getByRole('button', { name: /Apple.*View details/ })).toBeVisible()
 })
 
 test('keeps malformed session deep links recoverable through My Games', async ({ page }) => {

@@ -50,6 +50,19 @@ def test_popular_api_returns_100_ranked_listings_per_market(client, monkeypatch)
         assert sum(row["name"] == "Company 119" for row in stocks) == 1
 
 
+def test_reference_endpoint_serves_both_markets_without_a_refresh(client, monkeypatch):
+    def unexpected_refresh(*args):
+        pytest.fail("A reference request must not call the provider")
+
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", unexpected_refresh)
+    for market in ("US", "KR"):
+        response = client.get(f"/market/popular/{market}/reference")
+        assert response.status_code == 200
+        reference = response.json()
+        assert reference["is_reference"] is True
+        assert len(reference["stocks"]) == 100
+
+
 def test_us_cache_refreshes_after_local_close_and_reuses_last_good_list(monkeypatch):
     # Daylight saving puts 16:15 ET at 20:15 UTC in June.
     friday = datetime(2026, 6, 26, 20, 1, tzinfo=timezone.utc)

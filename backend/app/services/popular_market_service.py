@@ -51,6 +51,10 @@ def _reference_rankings() -> dict:
     }
 
 
+def get_market_reference(market: str) -> dict:
+    return _reference_rankings()[market]
+
+
 def get_ranked_stock_name(market: str, ticker: str) -> str | None:
     snapshot = _rankings[market].snapshot
     if snapshot and not snapshot.get("is_reference"):
@@ -163,7 +167,7 @@ def get_popular_market(market: str, *, now: datetime | None = None, require_clos
                 return snapshot
 
         if ranking.snapshot is None:
-            reference = _reference_rankings()[market]
+            reference = get_market_reference(market)
             if datetime.fromisoformat(reference["as_of"]) <= now:
                 ranking.snapshot = reference
         if fresh and (not ranking.snapshot or snapshot["as_of"] >= ranking.snapshot["as_of"]):
