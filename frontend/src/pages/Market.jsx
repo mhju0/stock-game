@@ -26,6 +26,7 @@ function Market() {
     let refreshDeadline
     let hasRanking = false
     let referenceRequest
+    let referenceAttempts = 0
     const controller = new AbortController()
     const requestDeadline = performance.now() + RANKING_REQUEST_TIMEOUT_MS
     const requestTimeout = setTimeout(() => controller.abort(), RANKING_REQUEST_TIMEOUT_MS)
@@ -33,7 +34,10 @@ function Market() {
     setError("");
 
     function showReference() {
-      referenceRequest ??= apiFetch(`/market/popular/${market}/reference`, { signal: controller.signal }).then(reference => {
+      if (referenceRequest) return referenceRequest
+      if (referenceAttempts >= 2 || controller.signal.aborted) return Promise.resolve(false)
+      referenceAttempts += 1
+      referenceRequest = apiFetch(`/market/popular/${market}/reference`, { signal: controller.signal }).then(reference => {
         if (!reference?.is_reference) {
           referenceRequest = undefined
           return false
@@ -70,11 +74,8 @@ function Market() {
       if (data) {
         setRanking(data)
       } else {
-        const referenceAlreadyStarted = Boolean(referenceRequest)
-        if (!(await showReference()) && current &&
-            (!referenceAlreadyStarted || controller.signal.aborted || !(await showReference()))) {
-          setError(failure?.message || "");
-        }
+        const displayed = await showReference() || (current && await showReference())
+        if (current && !displayed) setError(failure?.message || "");
       }
       clearTimeout(requestTimeout)
       controller.abort()
