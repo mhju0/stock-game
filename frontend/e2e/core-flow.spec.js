@@ -730,7 +730,6 @@ test('shows the dated reference while Yahoo is slow and replaces it with availab
 
 test('falls back to the dated reference after a fast ranking failure', async ({ page }) => {
   await seedAuthenticatedUser(page)
-  await page.clock.install()
   const stocks = [{ ...appleHolding, rank: 1, price: 185 }]
   const stalled = Promise.withResolvers()
   let provider = 'unavailable'
@@ -748,6 +747,7 @@ test('falls back to the dated reference after a fast ranking failure', async ({ 
   await page.goto('/games/101/market')
   await expect(page.getByText(/^Reference snapshot from/)).toBeVisible()
   await expect(page.locator('.market-ranked-stock')).toContainText('Apple')
+  await page.clock.install({ time: new Date() })
   const retry = page.getByRole('button', { name: 'Try again', exact: true })
   try {
     provider = 'stalled'
