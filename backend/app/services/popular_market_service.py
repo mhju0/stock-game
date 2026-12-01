@@ -52,8 +52,10 @@ def _reference_rankings() -> dict:
 
 
 def get_ranked_stock_name(market: str, ticker: str) -> str | None:
-    snapshot = _rankings[market].snapshot or _reference_rankings()[market]
-    return next((row["name"] for row in snapshot["stocks"] if row["ticker"] == ticker), None)
+    snapshot = _rankings[market].snapshot
+    if snapshot and not snapshot.get("is_reference"):
+        return next((row["name"] for row in snapshot["stocks"] if row["ticker"] == ticker), None)
+    return None
 
 
 def _latest_published_close(market: str, now: datetime) -> tuple[date, datetime]:
@@ -135,19 +137,17 @@ def get_popular_market(market: str, *, now: datetime | None = None, require_clos
     session, close = _latest_published_close(market, now)
     ranking = _rankings[market]
 
-    def available_snapshot(*, use_reference: bool):
-        if require_close:
-            return ranking.snapshot if ranking.session == session else None
-        return ranking.snapshot or (_reference_rankings()[market] if use_reference else None)
+    def available_snapshot():
+        return ranking.snapshot if not require_close or ranking.session == session else None
 
     if not ranking.lock.acquire(blocking=False):
-        snapshot = available_snapshot(use_reference=ranking.next_attempt is not None)
+        snapshot = available_snapshot()
         if snapshot is None:
             raise MarketRankingInProgress
         return snapshot
     try:
         if ranking.session == session or (ranking.next_attempt and now < ranking.next_attempt):
-            return available_snapshot(use_reference=True)
+            return available_snapshot()
 
         _, _, exchanges = REFRESH_RULES[market]
         fresh = _make_snapshot(market, fetch_market_cap_quotes(market, exchanges))
@@ -161,10 +161,15 @@ def get_popular_market(market: str, *, now: datetime | None = None, require_clos
                 ranking.session = session
                 ranking.next_attempt = None
                 return snapshot
-            if not ranking.snapshot or snapshot["as_of"] >= ranking.snapshot["as_of"]:
-                ranking.snapshot = snapshot
+
+        if ranking.snapshot is None:
+            reference = _reference_rankings()[market]
+            if datetime.fromisoformat(reference["as_of"]) <= now:
+                ranking.snapshot = reference
+        if fresh and (not ranking.snapshot or snapshot["as_of"] >= ranking.snapshot["as_of"]):
+            ranking.snapshot = snapshot
 
         ranking.next_attempt = now + timedelta(seconds=60)
-        return available_snapshot(use_reference=True)
+        return available_snapshot()
     finally:
         ranking.lock.release()

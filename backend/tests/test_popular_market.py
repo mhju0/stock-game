@@ -179,7 +179,7 @@ def test_other_requests_can_read_cached_ranking_during_refresh(monkeypatch):
 
 
 def test_cold_concurrent_read_distinguishes_in_flight_refresh_from_failure(monkeypatch):
-    now = datetime(2026, 6, 29, 20, 20, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 1, 21, 20, tzinfo=timezone.utc)
     ranking = market_service.MarketRanking()
     monkeypatch.setattr(market_service, "_rankings", {"US": ranking})
     monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: [])
@@ -193,13 +193,28 @@ def test_cold_concurrent_read_distinguishes_in_flight_refresh_from_failure(monke
 
 def test_reference_list_is_replaced_when_the_provider_recovers(monkeypatch):
     now = datetime(2026, 12, 1, 21, 20, tzinfo=timezone.utc)
-    fetches = iter([[], quotes(now.replace(minute=0))])
+    older_close = datetime(2026, 11, 27, 18, 0, tzinfo=timezone.utc)
+    fetches = iter([[], quotes(older_close), quotes(now.replace(minute=0))])
     monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
     monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: next(fetches))
 
     reference = market_service.get_popular_market("US", now=now)
     assert reference["is_reference"] is True
     assert market_service.get_popular_market("US", now=now, require_close=True) is None
-    latest = market_service.get_popular_market("US", now=now.replace(minute=22))
+    assert market_service.get_popular_market("US", now=now.replace(minute=22)) is reference
+    latest = market_service.get_popular_market("US", now=now.replace(minute=24))
     assert not latest.get("is_reference")
     assert latest["as_of"] > reference["as_of"]
+
+
+def test_reference_tickers_cannot_confirm_exchange_eligibility(monkeypatch):
+    now = datetime(2026, 12, 1, 21, 20, tzinfo=timezone.utc)
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: [])
+    monkeypatch.setattr(stock_service.market_data_provider, "get_ticker_metadata", lambda _: None)
+    monkeypatch.setattr(stock_service, "get_stock_price", lambda _: 99.0)
+    monkeypatch.setattr(stock_service, "_info_cache", {})
+
+    reference = market_service.get_popular_market("US", now=now)
+    ticker = next(row["ticker"] for row in reference["stocks"] if row["ticker"] not in stock_service.US_STOCK_NAMES_EN)
+    assert stock_service.get_stock_info(ticker) is None

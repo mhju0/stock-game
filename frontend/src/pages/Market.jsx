@@ -33,11 +33,12 @@ function Market() {
       if (!current) return
       const inProgress = failure?.message === 'Market ranking refresh is in progress'
       const maxDelay = inProgress ? 10000 : 3000
-      const delay = Math.min(1500 * 2 ** retries, maxDelay)
+      const backoff = Math.min(1500 * 2 ** retries, maxDelay)
       const now = Date.now()
       if (inProgress) refreshDeadline ??= now + RANKING_REFRESH_WAIT_MS
       if (failure?.status === 503 && failure.message !== 'Market ranking is temporarily unavailable' &&
-          (inProgress ? now + delay < refreshDeadline : retries < 2)) {
+          (inProgress ? now < refreshDeadline : retries < 2)) {
+        const delay = inProgress ? Math.min(backoff, refreshDeadline - now) : backoff
         retryTimer = setTimeout(() => fetchRanking(retries + 1), delay)
         return
       }
