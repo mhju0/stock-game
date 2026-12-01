@@ -12,7 +12,7 @@ Sign in with username `demo` and password `demo1234`. The shared account is read
 
 <img src="docs/screenshots/demo-games.png" width="900" alt="The public demo showing three active strategies and three past games">
 
-The Market tab shows the 100 largest companies by market cap in each supported US and Korean market. The list refreshes on demand and displays the quote date. If the provider is unavailable on a cold start, the list can show a labeled reference snapshot.
+The Market tab shows the 100 largest companies by market cap in each supported US and Korean market. The list refreshes on demand and displays the quote date. If a refresh is slow or the provider is unavailable, the page can show a dated, read-only reference snapshot.
 
 <img src="docs/screenshots/market-cap-ranking.png" width="900" alt="The US market cap ranking showing company names, market caps, prices and its reference date">
 
