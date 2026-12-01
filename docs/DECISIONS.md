@@ -544,7 +544,7 @@ This pairs with D-11's rule that unavailable values get no directional styling.
 
 ---
 
-### D-26 · Market page is a curated discovery set, not a ranking — `ACTIVE`
+### D-26 · Market page is a curated discovery set, not a ranking — `SUPERSEDED`
 
 **Decided (PR #32):** Describe and present the Market page as a **curated
 large-cap discovery set**. Keep the legacy `GET /market/top30/{market}` route name
@@ -1023,3 +1023,17 @@ closing data. A cold worker needs a complete provider response to show the list.
 [KRX session hours](https://global.krx.co.kr/contents/GLB/06/0602/0602010201/GLB0602010201T1.jsp)
 [KRX 2026 holiday notices](https://strn.krx.co.kr/corebbs5/BHPSTRN0401/list)
 [KRX 2026 delayed exam-day session](https://kind.krx.co.kr/external/2026/11/05/000141/20261105000216/99303.htm)
+
+## 2026-12-01 — Refresh market-cap rankings on demand
+
+The Market page labels its default list **Largest Companies by Market Cap**
+(**시가총액 순위**). Opening the list or switching markets requests the ranking.
+The API refreshes after the exchange's close window and reuses its in-process cache.
+If a refresh fails, a running worker can still serve its last complete list and quote time.
+With an empty cache, it can serve the labeled reference snapshot from the same Yahoo Finance
+screener. The bundled snapshot contains 100 companies per market, from the US close of
+2026-11-30 and the Korean close of 2026-12-01. A successful refresh replaces it in the response.
+
+Removed the ranking workflow's five weekday triggers after its first run timed out and
+received two HTTP 503 responses. Ranking requests now come from visitors and API callers.
+The browser backs off while a refresh is already in progress.

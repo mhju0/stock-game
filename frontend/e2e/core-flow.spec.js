@@ -673,6 +673,7 @@ test('shows all 100 ranked stocks independently in both markets on mobile', asyn
     return route.fulfill({
       json: {
         as_of: '2026-08-31T20:00:00Z',
+        is_reference: kr,
         stocks: Array.from({ length: 100 }, (_, i) => ({
           ticker: `${kr ? 'K' : 'U'}${i}`,
           name: `${kr ? 'Korean' : 'US'} company ${i + 1}`,
@@ -684,12 +685,14 @@ test('shows all 100 ranked stocks independently in both markets on mobile', asyn
     })
   })
   await page.goto('/games/101/market')
-  await expect(page.getByRole('heading', { name: 'Popular stocks' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Largest Companies by Market Cap' })).toBeVisible()
   await expect(page.locator('.market-ranked-stock')).toHaveCount(100)
   await expect(page.locator('.market-ranked-stock').last()).toContainText('US company 100')
+  await expect(page.getByText(/^Quotes as of/)).toBeVisible()
   await page.getByRole('button', { name: 'Korea', exact: true }).click()
-  await expect(page.locator('.market-ranked-stock').last()).toContainText('Korean company 100', { timeout: 15000 })
+  await expect(page.locator('.market-ranked-stock').last()).toContainText('Korean company 100', { timeout: 25000 })
   await expect(page.locator('.market-ranked-stock')).toHaveCount(100)
+  await expect(page.getByText(/^Reference snapshot from/)).toBeVisible()
   expect(krRequests).toBe(4)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
@@ -801,7 +804,7 @@ test('keeps secondary workspaces clear and connected', async ({ page }, testInfo
   await expect(page.getByRole('heading', { name: 'Watchlist' })).toBeVisible()
 
   await page.locator('.app-sidebar').getByRole('link', { name: 'Market' }).click()
-  await expect(page.getByRole('heading', { name: 'Popular stocks' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Largest Companies by Market Cap' })).toBeVisible()
   const marketRow = page.getByRole('button', { name: /Apple.*View details/ })
   await expect(marketRow.getByText('1', { exact: true })).toBeVisible()
 

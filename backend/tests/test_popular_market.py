@@ -185,4 +185,21 @@ def test_cold_concurrent_read_distinguishes_in_flight_refresh_from_failure(monke
     monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: [])
     with ranking.lock, pytest.raises(market_service.MarketRankingInProgress):
         market_service.get_popular_market("US", now=now)
-    assert market_service.get_popular_market("US", now=now) is None
+    assert market_service.get_popular_market("US", now=now, require_close=True) is None
+    reference = market_service.get_popular_market("US", now=now)
+    assert reference["is_reference"] is True
+    assert len(reference["stocks"]) == 100
+
+
+def test_reference_list_is_replaced_when_the_provider_recovers(monkeypatch):
+    now = datetime(2026, 12, 1, 21, 20, tzinfo=timezone.utc)
+    fetches = iter([[], quotes(now.replace(minute=0))])
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: next(fetches))
+
+    reference = market_service.get_popular_market("US", now=now)
+    assert reference["is_reference"] is True
+    assert market_service.get_popular_market("US", now=now, require_close=True) is None
+    latest = market_service.get_popular_market("US", now=now.replace(minute=22))
+    assert not latest.get("is_reference")
+    assert latest["as_of"] > reference["as_of"]

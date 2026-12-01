@@ -1,7 +1,10 @@
+import json
 import math
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
+from functools import lru_cache
+from pathlib import Path
 from threading import Lock
 from exchange_calendars import get_calendar
 
@@ -39,11 +42,18 @@ class MarketRanking:
 _rankings = {market: MarketRanking() for market in REFRESH_RULES}
 
 
+@lru_cache(maxsize=1)
+def _reference_rankings() -> dict:
+    path = Path(__file__).with_name("market_cap_reference.json")
+    return {
+        market: {**snapshot, "is_reference": True}
+        for market, snapshot in json.loads(path.read_text(encoding="utf-8")).items()
+    }
+
+
 def get_ranked_stock_name(market: str, ticker: str) -> str | None:
-    snapshot = _rankings[market].snapshot
-    if snapshot:
-        return next((row["name"] for row in snapshot["stocks"] if row["ticker"] == ticker), None)
-    return None
+    snapshot = _rankings[market].snapshot or _reference_rankings()[market]
+    return next((row["name"] for row in snapshot["stocks"] if row["ticker"] == ticker), None)
 
 
 def _latest_published_close(market: str, now: datetime) -> tuple[date, datetime]:
@@ -125,17 +135,19 @@ def get_popular_market(market: str, *, now: datetime | None = None, require_clos
     session, close = _latest_published_close(market, now)
     ranking = _rankings[market]
 
-    def available_snapshot():
-        return ranking.snapshot if not require_close or ranking.session == session else None
+    def available_snapshot(*, use_reference: bool):
+        if require_close:
+            return ranking.snapshot if ranking.session == session else None
+        return ranking.snapshot or (_reference_rankings()[market] if use_reference else None)
 
     if not ranking.lock.acquire(blocking=False):
-        snapshot = available_snapshot()
+        snapshot = available_snapshot(use_reference=ranking.next_attempt is not None)
         if snapshot is None:
             raise MarketRankingInProgress
         return snapshot
     try:
         if ranking.session == session or (ranking.next_attempt and now < ranking.next_attempt):
-            return available_snapshot()
+            return available_snapshot(use_reference=True)
 
         _, _, exchanges = REFRESH_RULES[market]
         fresh = _make_snapshot(market, fetch_market_cap_quotes(market, exchanges))
@@ -153,6 +165,6 @@ def get_popular_market(market: str, *, now: datetime | None = None, require_clos
                 ranking.snapshot = snapshot
 
         ranking.next_attempt = now + timedelta(seconds=60)
-        return available_snapshot()
+        return available_snapshot(use_reference=True)
     finally:
         ranking.lock.release()

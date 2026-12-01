@@ -31,8 +31,9 @@ function Market() {
         failure = { message, status: metadata?.status }
       })
       if (!current) return
-      const delay = retries === 0 ? 1500 : 3000
       const inProgress = failure?.message === 'Market ranking refresh is in progress'
+      const maxDelay = inProgress ? 10000 : 3000
+      const delay = Math.min(1500 * 2 ** retries, maxDelay)
       const now = Date.now()
       if (inProgress) refreshDeadline ??= now + RANKING_REFRESH_WAIT_MS
       if (failure?.status === 503 && failure.message !== 'Market ranking is temporarily unavailable' &&
@@ -72,11 +73,10 @@ function Market() {
     <div>
       <div className="page-header utility-page-header">
         <div className="page-header-copy">
-          <div className="page-eyebrow">{t('market.eyebrow')}</div>
           <h1 className="page-title">{t('market.title')}</h1>
           <p className="page-subtitle">{t('market.subtitle')}</p>
         </div>
-        <div className="segmented-control market-region-toggle" role="group" aria-label={t('market.title')}>
+        <div className="segmented-control market-region-toggle" role="group" aria-label={t('market.region')}>
           {["US", "KR"].map((m) => (
             <button
               key={m}
@@ -103,7 +103,7 @@ function Market() {
         </div>
       ) : (
         <div className="card">
-          <p className="market-ranking-date">{t('market.quotesAsOf', {
+          <p className="market-ranking-date">{t(ranking.is_reference ? 'market.referenceAsOf' : 'market.quotesAsOf', {
             date: marketTime.format(new Date(ranking.as_of)),
             zone: market === 'US' ? 'ET' : 'KST',
           })}</p>
