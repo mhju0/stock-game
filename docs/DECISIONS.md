@@ -1048,6 +1048,8 @@ received two HTTP 503 responses. Ranking requests now come from visitors and API
 The browser backs off while a refresh is already in progress.
 
 When the screener gives no usable list, the API asks Yahoo Finance for batch quotes of the
-reference list's 100 companies and ranks those with the same checks. On Render the screener
-returned no usable list while single quotes worked; after this change (PR #82) the live API
-served the 2026-12-02 US close and same-day Korean quotes instead of the reference list.
+reference list's 100 companies and ranks those with the same checks (PR #82). Render logs
+from 2026-12-03 show both requests failing with HTTP 401 for about 20 minutes, since both
+need Yahoo's session crumb; single quotes and the Top 30 list, which don't, kept working.
+A later screener retry succeeded and the API served the 2026-12-02 US close, so the batch
+quotes do not cover this failure.
