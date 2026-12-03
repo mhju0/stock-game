@@ -1,4 +1,5 @@
 import json
+import logging
 import math
 import re
 from dataclasses import dataclass, field
@@ -10,7 +11,7 @@ from time import monotonic
 from exchange_calendars import get_calendar
 
 from app.schemas import TICKER_PATTERN
-from app.services.market_data_provider import fetch_market_cap_quotes
+from app.services.market_data_provider import fetch_listing_quotes, fetch_market_cap_quotes
 from app.services.stock_service import SUPPORTED_KR_EXCHANGES, SUPPORTED_US_EXCHANGES
 
 
@@ -43,6 +44,7 @@ class MarketRanking:
 
 
 _rankings = {market: MarketRanking() for market in REFRESH_RULES}
+logger = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=1)
@@ -160,7 +162,14 @@ def get_popular_market(market: str, *, now: datetime | None = None, require_clos
             return available_snapshot()
 
         _, _, exchanges = REFRESH_RULES[market]
-        fresh = _make_snapshot(market, fetch_market_cap_quotes(market, exchanges))
+        quotes = fetch_market_cap_quotes(market, exchanges)
+        fresh = _make_snapshot(market, quotes)
+        if fresh is None:
+            # The screener can fail where single quotes still work, so rank the
+            # reference list's companies from batch quotes instead.
+            logger.warning("Screener gave no usable %s ranking (%d rows); using listing quotes", market, len(quotes))
+            symbols = [row["ticker"] for row in get_market_reference(market)["stocks"]]
+            fresh = _make_snapshot(market, fetch_listing_quotes(symbols))
         if fresh:
             snapshot, timestamps, closed_timestamps = fresh
             earliest = (close - timedelta(minutes=2)).timestamp()
