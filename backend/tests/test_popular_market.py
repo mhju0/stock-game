@@ -8,6 +8,11 @@ from app.services import popular_market_service as market_service
 from app.services import stock_service
 
 
+@pytest.fixture(autouse=True)
+def no_listing_fallback(monkeypatch):
+    monkeypatch.setattr(market_service, "fetch_listing_quotes", lambda _: [])
+
+
 def quotes(at, *, market="US"):
     currency, exchange = ("USD", "NMS") if market == "US" else ("KRW", "KSC")
     return [
@@ -257,3 +262,22 @@ def test_current_intraday_quotes_replace_an_older_reference_without_confirming_t
     current = market_service.get_popular_market("US", now=now)
     assert not current.get("is_reference")
     assert current["as_of"] == quote_time.isoformat()
+
+
+def test_listing_quotes_rank_the_market_when_the_screener_fails(monkeypatch):
+    now = datetime(2026, 12, 1, 21, 20, tzinfo=timezone.utc)
+    close = datetime(2026, 12, 1, 21, 0, tzinfo=timezone.utc)
+    requested = []
+
+    def listing_quotes(symbols):
+        requested.extend(symbols)
+        return quotes(close)
+
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: [])
+    monkeypatch.setattr(market_service, "fetch_listing_quotes", listing_quotes)
+
+    ranking = market_service.get_popular_market("US", now=now, require_close=True)
+    assert not ranking.get("is_reference")
+    assert len(ranking["stocks"]) == 100
+    assert requested == [row["ticker"] for row in market_service.get_market_reference("US")["stocks"]]

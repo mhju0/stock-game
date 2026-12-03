@@ -281,6 +281,33 @@ def fetch_market_cap_quotes(market: str, exchanges: set[str]) -> list[dict]:
         return []
 
 
+QUOTE_URL = "https://query1.finance.yahoo.com/v7/finance/quote"
+QUOTE_BATCH_SIZE = 50
+
+
+def fetch_listing_quotes(symbols: list[str]) -> list[dict]:
+    """Return Yahoo quotes for known symbols, in the screener's row shape.
+
+    The market ranking falls back to this when the screener gives no usable list.
+    """
+    if yf is None or not symbols:
+        return []
+    try:
+        from yfinance.data import YfData
+
+        data = YfData()
+        quotes: list[dict] = []
+        for start in range(0, len(symbols), QUOTE_BATCH_SIZE):
+            batch = ",".join(symbols[start:start + QUOTE_BATCH_SIZE])
+            result = data.get_raw_json(QUOTE_URL, params={"symbols": batch}, timeout=15)
+            rows = (result.get("quoteResponse") or {}).get("result") or []
+            quotes.extend(row for row in rows if isinstance(row, dict))
+        return quotes
+    except Exception as exc:
+        logger.warning("Listing quote fallback failed: %s", exc)
+        return []
+
+
 def _is_trading_day(local_now: datetime) -> bool:
     return local_now.weekday() < 5
 

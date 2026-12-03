@@ -19,6 +19,11 @@
 
 ### Demo and market data repairs
 
+- When Yahoo's market-cap screener returns no usable list, the Market ranking
+  is built from batch quotes for the reference list's 100 companies per market
+  instead of staying on the dated reference snapshot. In production the
+  screener had stopped returning a list while single quotes still worked, so
+  the page showed the 2026-11-30 (US) and 2026-12-01 (KR) reference snapshot.
 - The demo account's games are dated relative to the day the backend seeds
   them, so the two active demo games are always playable. With fixed July 2026
   dates they had both ended by 2026-09-30.
