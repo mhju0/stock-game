@@ -9,8 +9,8 @@ from app.services import stock_service
 
 
 @pytest.fixture(autouse=True)
-def no_listing_fallback(monkeypatch):
-    monkeypatch.setattr(market_service, "fetch_listing_quotes", lambda _: [])
+def no_chart_fallback(monkeypatch):
+    monkeypatch.setattr(market_service, "fetch_chart_quotes", lambda _: {})
 
 
 def quotes(at, *, market="US"):
@@ -264,20 +264,50 @@ def test_current_intraday_quotes_replace_an_older_reference_without_confirming_t
     assert current["as_of"] == quote_time.isoformat()
 
 
-def test_listing_quotes_rank_the_market_when_the_screener_fails(monkeypatch):
+def test_chart_quotes_reprice_the_reference_when_the_screener_fails(monkeypatch):
     now = datetime(2026, 12, 1, 21, 20, tzinfo=timezone.utc)
     close = datetime(2026, 12, 1, 21, 0, tzinfo=timezone.utc)
+    reference = market_service.get_market_reference("US")["stocks"]
     requested = []
 
-    def listing_quotes(symbols):
+    def chart_quotes(symbols):
         requested.extend(symbols)
-        return quotes(close)
+        return {
+            row["ticker"]: {
+                "price": row["price"] * 2, "previous_close": row["price"], "time": close.timestamp(),
+                "trading": False, "exchange": "NMS", "quote_type": "EQUITY", "currency": "USD",
+                "long_name": f"Issuer {row['ticker']}",
+            }
+            for row in reference
+        }
 
     monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
     monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: [])
-    monkeypatch.setattr(market_service, "fetch_listing_quotes", listing_quotes)
+    monkeypatch.setattr(market_service, "fetch_chart_quotes", chart_quotes)
 
     ranking = market_service.get_popular_market("US", now=now, require_close=True)
     assert not ranking.get("is_reference")
+    assert requested == [row["ticker"] for row in reference]
     assert len(ranking["stocks"]) == 100
-    assert requested == [row["ticker"] for row in market_service.get_market_reference("US")["stocks"]]
+    first = ranking["stocks"][0]
+    expected = next(row for row in reference if row["ticker"] == first["ticker"])
+    assert first["name"] == expected["name"]
+    assert first["price"] == round(expected["price"] * 2, 2)
+    assert abs(first["market_cap"] - expected["market_cap"] * 2) <= 1
+    assert first["change_pct"] == 100
+
+
+def test_chart_fallback_keeps_the_reference_when_quotes_are_missing(monkeypatch):
+    now = datetime(2026, 12, 1, 21, 20, tzinfo=timezone.utc)
+    reference = market_service.get_market_reference("US")["stocks"]
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: [])
+    monkeypatch.setattr(market_service, "fetch_chart_quotes", lambda symbols: {
+        row["ticker"]: {
+            "price": row["price"], "previous_close": None, "time": now.timestamp(), "trading": False,
+            "exchange": "NMS", "quote_type": "EQUITY", "currency": "USD", "long_name": None,
+        }
+        for row in reference[:50]
+    })
+
+    assert market_service.get_popular_market("US", now=now)["is_reference"] is True

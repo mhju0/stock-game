@@ -1047,9 +1047,13 @@ Removed the ranking workflow's five weekday triggers after its first run timed o
 received two HTTP 503 responses. Ranking requests now come from visitors and API callers.
 The browser backs off while a refresh is already in progress.
 
-When the screener gives no usable list, the API asks Yahoo Finance for batch quotes of the
-reference list's 100 companies and ranks those with the same checks (PR #82). Render logs
-from 2026-12-03 show both requests failing with HTTP 401 for about 20 minutes, since both
-need Yahoo's session crumb; single quotes and the Top 30 list, which don't, kept working.
-A later screener retry succeeded and the API served the 2026-12-02 US close, so the batch
-quotes do not cover this failure.
+Render logs from 2026-12-03 show the screener failing with HTTP 401 for about 20 minutes:
+Yahoo refused the session crumb that the screener and the batch quote endpoint need, so the
+first fallback (PR #82, batch quotes) failed the same way. Single quotes and the Top 30 list
+use chart data, which needs no crumb, and kept working. When the screener gives no usable
+list, the API now re-prices the reference list's 100 companies from chart data and ranks
+them with the same checks. Market cap is the reference snapshot's share count (its market
+cap over its price) times the current price, so buybacks or new issues since the snapshot
+are not reflected, and companies outside the reference list cannot enter the ranking until
+the reference is updated. If any company's chart quote is still missing after one retry,
+the API keeps the reference list.
