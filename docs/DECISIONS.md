@@ -1046,3 +1046,8 @@ post-consolidation authorized shares. [Share consolidation](https://www.sec.gov/
 Removed the ranking workflow's five weekday triggers after its first run timed out and
 received two HTTP 503 responses. Ranking requests now come from visitors and API callers.
 The browser backs off while a refresh is already in progress.
+
+When the screener gives no usable list, the API asks Yahoo Finance for batch quotes of the
+reference list's 100 companies and ranks those with the same checks. On Render the screener
+returned no usable list while single quotes worked; after this change (PR #82) the live API
+served the 2026-12-02 US close and same-day Korean quotes instead of the reference list.
