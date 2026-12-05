@@ -1,4 +1,5 @@
 import json
+import logging
 import math
 import re
 from dataclasses import dataclass, field
@@ -10,7 +11,7 @@ from time import monotonic
 from exchange_calendars import get_calendar
 
 from app.schemas import TICKER_PATTERN
-from app.services.market_data_provider import fetch_market_cap_quotes
+from app.services.market_data_provider import fetch_chart_quotes, fetch_market_cap_quotes
 from app.services.stock_service import SUPPORTED_KR_EXCHANGES, SUPPORTED_US_EXCHANGES
 
 
@@ -43,6 +44,7 @@ class MarketRanking:
 
 
 _rankings = {market: MarketRanking() for market in REFRESH_RULES}
+logger = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=1)
@@ -79,6 +81,36 @@ def _latest_published_close(market: str, now: datetime) -> tuple[date, datetime]
         if close is not None and now >= close + timedelta(minutes=15):
             return day, close
         session = calendar.previous_session(session)
+
+
+def _reference_quotes(market: str) -> list[dict]:
+    """Rebuild the reference companies' rows from chart prices.
+
+    Market cap is the reference snapshot's share count (its market cap over its
+    price) times the current price, so share-count changes since then are not seen.
+    """
+    stocks = get_market_reference(market)["stocks"]
+    chart = fetch_chart_quotes([row["ticker"] for row in stocks])
+    rows = []
+    for row in stocks:
+        quote = chart.get(row["ticker"])
+        if quote is None:
+            continue
+        previous = quote["previous_close"]
+        rows.append({
+            "symbol": row["ticker"],
+            "displayName": row["name"],
+            "longName": quote["long_name"] or row["name"],
+            "quoteType": quote["quote_type"],
+            "exchange": quote["exchange"],
+            "currency": quote["currency"],
+            "marketCap": row["market_cap"] / row["price"] * quote["price"],
+            "regularMarketPrice": quote["price"],
+            "regularMarketChangePercent": (quote["price"] / previous - 1) * 100 if previous else None,
+            "regularMarketTime": quote["time"],
+            "marketState": "REGULAR" if quote["trading"] else "CLOSED",
+        })
+    return rows
 
 
 def _number(value) -> float | None:
@@ -160,7 +192,13 @@ def get_popular_market(market: str, *, now: datetime | None = None, require_clos
             return available_snapshot()
 
         _, _, exchanges = REFRESH_RULES[market]
-        fresh = _make_snapshot(market, fetch_market_cap_quotes(market, exchanges))
+        quotes = fetch_market_cap_quotes(market, exchanges)
+        fresh = _make_snapshot(market, quotes)
+        if fresh is None:
+            # Yahoo can refuse the screener's session crumb in production, so
+            # re-price the reference companies from chart data instead.
+            logger.warning("Screener gave no usable %s ranking (%d rows); using chart quotes", market, len(quotes))
+            fresh = _make_snapshot(market, _reference_quotes(market))
         if fresh:
             snapshot, timestamps, closed_timestamps = fresh
             earliest = (close - timedelta(minutes=2)).timestamp()
