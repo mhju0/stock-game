@@ -6,10 +6,9 @@ from app.services.public_rate_limit import enforce_market_data_rate_limit
 from app.services.stock_service import get_stock_history, get_stock_info, search_stocks
 from app.services.exchange_service import get_exchange_rate
 from app.services.market_service import get_top_30
-from app.services.popular_market_service import MarketRankingInProgress, get_popular_market
+from app.services.popular_market_service import MarketRankingInProgress, get_market_reference, get_popular_market
 
-# Every route here is unauthenticated and reaches an upstream provider, so the
-# throttle is applied to the whole router rather than remembered per route.
+# Apply the public market-data throttle to the whole router.
 router = APIRouter(
     tags=["stocks"],
     dependencies=[Depends(enforce_market_data_rate_limit)],
@@ -62,3 +61,8 @@ def popular_market(market: Literal["US", "KR"], require_close: bool = False):
     if ranking is None:
         raise HTTPException(status_code=503, detail="Market ranking is temporarily unavailable")
     return ranking
+
+
+@router.get("/market/popular/{market}/reference")
+def market_reference(market: Literal["US", "KR"]):
+    return get_market_reference(market)

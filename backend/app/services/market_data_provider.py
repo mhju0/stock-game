@@ -12,6 +12,7 @@ import logging
 import math
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time as dt_time
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -279,6 +280,58 @@ def fetch_market_cap_quotes(market: str, exchanges: set[str]) -> list[dict]:
     except Exception as exc:
         logger.warning("Market-cap screener failed for %s: %s", market, exc)
         return []
+
+
+CHART_QUOTE_WORKERS = 4
+
+
+def _chart_quote(symbol: str, now: float) -> dict | None:
+    try:
+        ticker = yf.Ticker(symbol)
+        closes = ticker.history(period="5d", auto_adjust=False, timeout=10)["Close"].dropna()
+        meta = ticker.get_history_metadata()
+        price = float(meta["regularMarketPrice"])
+        market_time = meta["regularMarketTime"]
+        earlier = closes[closes.index.date < market_time.date()]
+        regular = (meta.get("currentTradingPeriod") or {}).get("regular") or {}
+        trading = bool(regular) and regular["start"].timestamp() <= now < regular["end"].timestamp()
+        return {
+            "price": price,
+            "previous_close": float(earlier.iloc[-1]) if not earlier.empty else None,
+            "time": market_time.timestamp(),
+            "trading": trading,
+            "exchange": meta.get("exchangeName"),
+            "quote_type": meta.get("instrumentType"),
+            "currency": meta.get("currency"),
+            "long_name": meta.get("longName"),
+        }
+    except Exception:
+        return None
+
+
+def fetch_chart_quotes(symbols: list[str]) -> dict[str, dict]:
+    """Return each symbol's latest regular-session quote from Yahoo's chart data.
+
+    Chart requests work without Yahoo's session crumb, which the screener and the
+    quote endpoint need and which Yahoo sometimes refuses to the production host.
+    A symbol that fails is retried once and then left out.
+    """
+    if yf is None or not symbols:
+        return {}
+    now = time.time()
+    quotes: dict[str, dict] = {}
+    missing = list(symbols)
+    for _ in range(2):
+        with ThreadPoolExecutor(CHART_QUOTE_WORKERS) as pool:
+            for symbol, quote in zip(missing, pool.map(lambda s: _chart_quote(s, now), missing)):
+                if quote is not None:
+                    quotes[symbol] = quote
+        missing = [symbol for symbol in missing if symbol not in quotes]
+        if not missing:
+            break
+    if missing:
+        logger.warning("Chart quotes missing for %d of %d symbols", len(missing), len(symbols))
+    return quotes
 
 
 def _is_trading_day(local_now: datetime) -> bool:

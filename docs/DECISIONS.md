@@ -544,7 +544,7 @@ This pairs with D-11's rule that unavailable values get no directional styling.
 
 ---
 
-### D-26 · Market page is a curated discovery set, not a ranking — `ACTIVE`
+### D-26 · Market page is a curated discovery set, not a ranking — `SUPERSEDED`
 
 **Decided (PR #32):** Describe and present the Market page as a **curated
 large-cap discovery set**. Keep the legacy `GET /market/top30/{market}` route name
@@ -1023,3 +1023,37 @@ closing data. A cold worker needs a complete provider response to show the list.
 [KRX session hours](https://global.krx.co.kr/contents/GLB/06/0602/0602010201/GLB0602010201T1.jsp)
 [KRX 2026 holiday notices](https://strn.krx.co.kr/corebbs5/BHPSTRN0401/list)
 [KRX 2026 delayed exam-day session](https://kind.krx.co.kr/external/2026/11/05/000141/20261105000216/99303.htm)
+
+## 2026-12-01 — Refresh market-cap rankings on demand
+
+The Market page labels its default list **Largest Companies by Market Cap**
+(**시가총액 순위**). Opening the list or switching markets requests the ranking.
+The API refreshes after the exchange's close window and reuses its in-process cache.
+If a refresh fails, a running worker can still serve its last complete list and quote time.
+With an empty cache, it can serve the labeled reference snapshot from the same Yahoo Finance
+screener. The bundled snapshot contains 100 companies per market, from the US close of
+2026-11-30 and the Korean close of 2026-12-01. A closing list or at least 90 quotes
+as recent as the reference can replace it. Bundled listings are for display and do not
+provide exchange eligibility evidence for trades. The browser requests the read-only
+reference view if the primary request fails or is still pending after four seconds.
+Visitors can retry after a refresh finishes with the reference list still visible.
+Retrying the same market keeps its reference list visible. The browser stops waiting
+after 90 seconds and lets the visitor retry again.
+
+The ranking excludes Quhuo quotes whose implied share count exceeds the issuer's
+post-consolidation authorized shares. [Share consolidation](https://www.sec.gov/Archives/edgar/data/1781193/000121390026078134/ea0297627-6k_quhuo.htm) · [Authorized capital](https://www.sec.gov/Archives/edgar/data/1781193/000121390026054568/ea0289522-f3a1_quhuo.htm)
+
+Removed the ranking workflow's five weekday triggers after its first run timed out and
+received two HTTP 503 responses. Ranking requests now come from visitors and API callers.
+The browser backs off while a refresh is already in progress.
+
+Render logs from 2026-12-03 show the screener failing with HTTP 401 for about 20 minutes:
+Yahoo refused the session crumb that the screener and the batch quote endpoint need, so the
+first fallback (PR #82, batch quotes) failed the same way. Single quotes and the Top 30 list
+use chart data, which needs no crumb, and kept working. When the screener gives no usable
+list, the API now re-prices the reference list's 100 companies from chart data and ranks
+them with the same checks. Market cap is the reference snapshot's share count (its market
+cap over its price) times the current price, so buybacks or new issues since the snapshot
+are not reflected, and companies outside the reference list cannot enter the ranking until
+the reference is updated. If any company's chart quote is still missing after one retry,
+the API keeps the reference list.

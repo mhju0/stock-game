@@ -1,11 +1,16 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from threading import Event
 
 import pytest
 
 from app.services import popular_market_service as market_service
 from app.services import stock_service
+
+
+@pytest.fixture(autouse=True)
+def no_chart_fallback(monkeypatch):
+    monkeypatch.setattr(market_service, "fetch_chart_quotes", lambda _: {})
 
 
 def quotes(at, *, market="US"):
@@ -27,11 +32,16 @@ def quotes(at, *, market="US"):
 
 
 def test_popular_api_returns_100_ranked_listings_per_market(client, monkeypatch):
-    now = datetime.now(timezone.utc)
-    rows = {market: quotes(now, market=market) for market in ("US", "KR")}
+    closes = {
+        "US": datetime.fromisoformat("2026-12-01T16:00:00-05:00"),
+        "KR": datetime.fromisoformat("2026-12-01T15:30:00+09:00"),
+    }
+    monkeypatch.setattr(market_service, "_latest_published_close", lambda market, _: (closes[market].date(), closes[market]))
+    rows = {market: quotes(close, market=market) for market, close in closes.items()}
     rows["US"] += [
         {**rows["US"][-1], "symbol": "OTHER"},
         {**rows["US"][-1], "symbol": "OTC", "exchange": "PNK", "marketCap": 123456789},
+        {**rows["US"][-1], "symbol": "QH", "marketCap": 283_451_326_464, "regularMarketPrice": 3.22},
     ]
     monkeypatch.setattr(market_service, "_rankings", {m: market_service.MarketRanking() for m in rows})
     monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda market, _: rows[market])
@@ -47,7 +57,21 @@ def test_popular_api_returns_100_ranked_listings_per_market(client, monkeypatch)
         )
         assert {row["currency"] for row in stocks} == {currency}
         assert "OTC" not in {row["ticker"] for row in stocks}
+        assert "QH" not in {row["ticker"] for row in stocks}
         assert sum(row["name"] == "Company 119" for row in stocks) == 1
+
+
+def test_reference_endpoint_serves_both_markets_without_a_refresh(client, monkeypatch):
+    def unexpected_refresh(*args):
+        pytest.fail("A reference request must not call the provider")
+
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", unexpected_refresh)
+    for market in ("US", "KR"):
+        response = client.get(f"/market/popular/{market}/reference")
+        assert response.status_code == 200
+        reference = response.json()
+        assert reference["is_reference"] is True
+        assert len(reference["stocks"]) == 100
 
 
 def test_us_cache_refreshes_after_local_close_and_reuses_last_good_list(monkeypatch):
@@ -74,7 +98,7 @@ def test_us_cache_refreshes_after_local_close_and_reuses_last_good_list(monkeypa
 
 
 def test_ranked_us_listing_has_a_detail_fallback_when_metadata_is_down(monkeypatch):
-    now = datetime.now(timezone.utc)
+    now = datetime(2026, 12, 1, 21, 20, tzinfo=timezone.utc)
     monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
     monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: quotes(now))
     monkeypatch.setattr(stock_service.market_data_provider, "get_ticker_metadata", lambda _: None)
@@ -179,10 +203,111 @@ def test_other_requests_can_read_cached_ranking_during_refresh(monkeypatch):
 
 
 def test_cold_concurrent_read_distinguishes_in_flight_refresh_from_failure(monkeypatch):
-    now = datetime(2026, 6, 29, 20, 20, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 1, 21, 20, tzinfo=timezone.utc)
     ranking = market_service.MarketRanking()
     monkeypatch.setattr(market_service, "_rankings", {"US": ranking})
     monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: [])
     with ranking.lock, pytest.raises(market_service.MarketRankingInProgress):
         market_service.get_popular_market("US", now=now)
-    assert market_service.get_popular_market("US", now=now) is None
+    assert market_service.get_popular_market("US", now=now, require_close=True) is None
+    reference = market_service.get_popular_market("US", now=now)
+    assert reference["is_reference"] is True
+    assert len(reference["stocks"]) == 100
+    with ranking.lock, pytest.raises(market_service.MarketRankingInProgress):
+        market_service.get_popular_market("US", now=now.replace(minute=22))
+
+
+def test_reference_list_is_replaced_when_the_provider_recovers(monkeypatch):
+    now = datetime(2026, 12, 1, 21, 20, tzinfo=timezone.utc)
+    older_close = datetime(2026, 11, 27, 18, 0, tzinfo=timezone.utc)
+    mixed = quotes(older_close)
+    mixed[-1]["regularMarketTime"] = int(now.replace(minute=0).timestamp())
+    fetches = iter([[], quotes(older_close), mixed, quotes(now.replace(minute=0))])
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: next(fetches))
+
+    reference = market_service.get_popular_market("US", now=now)
+    assert reference["is_reference"] is True
+    assert market_service.get_popular_market("US", now=now, require_close=True) is None
+    assert market_service.get_popular_market("US", now=now.replace(minute=22)) is reference
+    assert market_service.get_popular_market("US", now=now.replace(minute=24)) is reference
+    latest = market_service.get_popular_market("US", now=now.replace(minute=26))
+    assert not latest.get("is_reference")
+    assert latest["as_of"] > reference["as_of"]
+
+
+def test_reference_tickers_cannot_confirm_exchange_eligibility(monkeypatch):
+    now = datetime(2026, 12, 1, 21, 20, tzinfo=timezone.utc)
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: [])
+    monkeypatch.setattr(stock_service.market_data_provider, "get_ticker_metadata", lambda _: None)
+    monkeypatch.setattr(stock_service, "get_stock_price", lambda _: 99.0)
+    monkeypatch.setattr(stock_service, "_info_cache", {})
+
+    reference = market_service.get_popular_market("US", now=now)
+    ticker = next(row["ticker"] for row in reference["stocks"] if row["ticker"] not in stock_service.US_STOCK_NAMES_EN)
+    assert stock_service.get_stock_info(ticker) is None
+
+
+def test_current_intraday_quotes_replace_an_older_reference_without_confirming_the_close(monkeypatch):
+    now = datetime(2026, 12, 8, 17, 0, tzinfo=timezone.utc)
+    quote_time = now + timedelta(seconds=1)
+    running = [{**row, "marketState": "REGULAR"} for row in quotes(quote_time)]
+    clock = iter([100.0, 102.0, 102.0])
+    monkeypatch.setattr(market_service, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: running)
+
+    assert market_service.get_popular_market("US", now=now, require_close=True) is None
+    current = market_service.get_popular_market("US", now=now)
+    assert not current.get("is_reference")
+    assert current["as_of"] == quote_time.isoformat()
+
+
+def test_chart_quotes_reprice_the_reference_when_the_screener_fails(monkeypatch):
+    now = datetime(2026, 12, 1, 21, 20, tzinfo=timezone.utc)
+    close = datetime(2026, 12, 1, 21, 0, tzinfo=timezone.utc)
+    reference = market_service.get_market_reference("US")["stocks"]
+    requested = []
+
+    def chart_quotes(symbols):
+        requested.extend(symbols)
+        return {
+            row["ticker"]: {
+                "price": row["price"] * 2, "previous_close": row["price"], "time": close.timestamp(),
+                "trading": False, "exchange": "NMS", "quote_type": "EQUITY", "currency": "USD",
+                "long_name": f"Issuer {row['ticker']}",
+            }
+            for row in reference
+        }
+
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: [])
+    monkeypatch.setattr(market_service, "fetch_chart_quotes", chart_quotes)
+
+    ranking = market_service.get_popular_market("US", now=now, require_close=True)
+    assert not ranking.get("is_reference")
+    assert requested == [row["ticker"] for row in reference]
+    assert len(ranking["stocks"]) == 100
+    first = ranking["stocks"][0]
+    expected = next(row for row in reference if row["ticker"] == first["ticker"])
+    assert first["name"] == expected["name"]
+    assert first["price"] == round(expected["price"] * 2, 2)
+    assert abs(first["market_cap"] - expected["market_cap"] * 2) <= 1
+    assert first["change_pct"] == 100
+
+
+def test_chart_fallback_keeps_the_reference_when_quotes_are_missing(monkeypatch):
+    now = datetime(2026, 12, 1, 21, 20, tzinfo=timezone.utc)
+    reference = market_service.get_market_reference("US")["stocks"]
+    monkeypatch.setattr(market_service, "_rankings", {"US": market_service.MarketRanking()})
+    monkeypatch.setattr(market_service, "fetch_market_cap_quotes", lambda *_: [])
+    monkeypatch.setattr(market_service, "fetch_chart_quotes", lambda symbols: {
+        row["ticker"]: {
+            "price": row["price"], "previous_close": None, "time": now.timestamp(), "trading": False,
+            "exchange": "NMS", "quote_type": "EQUITY", "currency": "USD", "long_name": None,
+        }
+        for row in reference[:50]
+    })
+
+    assert market_service.get_popular_market("US", now=now)["is_reference"] is True
