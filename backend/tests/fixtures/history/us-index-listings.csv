@@ -1,0 +1,2 @@
+security_id,venue,ticker,name,currency,asset_class,valid_from,valid_to,revision,available_at
+SPX,US-INDEX,SPX,Fixture S&P 500,USD,index,1957-03-04,,1,1957-03-04T00:00:00Z
