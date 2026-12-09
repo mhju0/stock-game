@@ -448,8 +448,6 @@
     "notFoundBody": "This game was removed or is not available to your account.",
     "archiveConfirmTitle": "Archive this game?",
     "archiveConfirmBody": "You are about to archive '{{title}}' into your past games. Trading and exchange will no longer be available for this game. Your watchlist and other games are unaffected.",
-    "activeCount": "{{count}} active",
-    "historyCount": "{{count}} in history",
     "progressLabel": "Game progress",
     "progressComplete": "{{percent}}% complete"
   },

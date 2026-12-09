@@ -475,10 +475,6 @@ function Games() {
           <p className="page-subtitle">
             {t('games.selectBody')}
           </p>
-          <div className="page-header-meta" role="group" aria-label={`${activeSessions.length} / ${otherSessions.length}`}>
-            <span><span className="status-dot status-dot-active" />{t('games.activeCount', { count: activeSessions.length })}</span>
-            <span>{t('games.historyCount', { count: otherSessions.length })}</span>
-          </div>
         </div>
         <Link to="/time-machine/new" className="btn btn-primary games-create-btn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
