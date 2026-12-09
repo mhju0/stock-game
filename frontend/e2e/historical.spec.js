@@ -95,14 +95,29 @@ test('historical setup bounds currency and duration and keeps the cash presets',
 test('mobile God Mode needs confirmation and exposes cash and date tools', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const commands = await installHistoricalFixture(page)
+  const resumeCashSave = Promise.withResolvers()
+  await page.route('**/historical-games/23/commands', async route => {
+    if (route.request().method() === 'POST' && route.request().postDataJSON().kind === 'god-cash') {
+      await resumeCashSave.promise
+    }
+    await route.fallback()
+  })
   await page.goto('/time-machine/games/23')
   await page.getByRole('link', { name: 'God Mode', exact: true }).click()
   await page.getByRole('button', { name: 'Enable God Mode' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Enable God Mode' }).click()
-  await page.getByRole('spinbutton', { name: 'Fund cash (KRW)' }).fill('25000000')
+  const cash = page.getByRole('spinbutton', { name: 'Fund cash (KRW)' })
+  const date = page.getByLabel('Destination date')
+  await cash.fill('25000000')
   await page.getByRole('button', { name: 'Apply cash' }).click()
-  await expect(page.getByRole('spinbutton', { name: 'Fund cash (KRW)' })).toHaveValue('25000000')
-  await page.getByLabel('Destination date').fill('1997-11-11')
+  try {
+    await expect(cash).toBeDisabled()
+    await expect(date).toBeDisabled()
+  } finally {
+    resumeCashSave.resolve()
+  }
+  await expect(cash).toHaveValue('25000000')
+  await date.fill('1997-11-11')
   await page.getByRole('button', { name: 'Jump', exact: true }).click()
   await expect(page.locator('.tm-clockbar strong')).toHaveText('Nov 11, 1997')
   expect(commands.map(command => command.body.kind)).toEqual(['god', 'god-cash', 'god-jump'])
