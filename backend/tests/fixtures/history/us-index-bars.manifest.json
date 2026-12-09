@@ -1,0 +1,15 @@
+{
+  "coverage": {
+    "end": "1997-12-31",
+    "start": "1997-10-27"
+  },
+  "dataset": "us-index",
+  "file": "us-index-bars.csv",
+  "id_scheme": "fixture",
+  "kind": "bars",
+  "license_ref": "synthetic-fixture",
+  "provider": "fixture-us",
+  "retrieved_at": "2026-12-01T00:00:00Z",
+  "row_count": 46,
+  "sha256": "8a9380b7a90a8631ccc61cbb1430a75099bd436bbe5d0dfcfb9d8dbe79d4668a"
+}

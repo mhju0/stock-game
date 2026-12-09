@@ -53,3 +53,42 @@ venv/bin/python scripts/migrations/005_history_storage.py --apply  # write
 It reads the database URL the same way as 002 and works on a new or an existing SQLite or PostgreSQL database. App startup has separate metadata. Run this script explicitly in every environment that needs historical storage. A rerun skips existing tables and checks their columns, primary keys, expected index definitions, named checks, and foreign-key targets. Resolve reported drift before applying.
 
 On PostgreSQL it enables row-level security on the new tables and revokes direct grants to `PUBLIC`, `anon`, and `authenticated` on the new tables and their ID sequences. Run as the table owner after taking a backup. For an app rollback, leave the additive tables in place. If a database restore is needed, restore the pre-migration backup. Production application requires a separate approval.
+
+## 006 · Historical ingestion and playable windows
+
+`006_history_ingestion.py` creates six tables from `app/history_ingestion_models.py`, beside the 005 tables, which it leaves unchanged. Run 005 first; 006 stops if the 005 tables are missing.
+
+- `instrument_identifiers` maps a source's stable security ID to an instrument.
+- `source_manifests` and `ingest_batches` record each source file and its resumable import.
+- `trading_days` records every date of a venue calendar, open or closed.
+- `trading_suspensions` holds `[start, end)` suspension intervals.
+- `playable_windows` records promoted date ranges with their spec and dataset pins.
+
+```bash
+venv/bin/python scripts/migrations/006_history_ingestion.py          # check-only
+venv/bin/python scripts/migrations/006_history_ingestion.py --apply  # write
+```
+
+Its check-only default, rerun, drift check, row-level security and revokes work the same way as 005. Production application requires a backup and a separate approval.
+
+### Ingesting, verifying and promoting
+
+`scripts/ingest_history.py` runs outside the API worker; `app.main` never imports it. Each source is one CSV file with a JSON manifest that gives its provider, dataset, kind, SHA-256, row count, coverage, retrieval time and license reference. `backend/tests/fixtures/history/` has a synthetic example built by `make_fixtures.py`. Every write needs `--apply` and an explicit `--database-url`.
+
+```bash
+venv/bin/python scripts/ingest_history.py ingest MANIFEST                       # validate only
+venv/bin/python scripts/ingest_history.py --database-url URL ingest MANIFEST --apply [--daily]
+venv/bin/python scripts/ingest_history.py --database-url URL verify SPEC --report-out report.json
+venv/bin/python scripts/ingest_history.py --database-url URL promote SPEC --report-sha256 SHA --promoted-by NAME --apply
+```
+
+- Ingest listings and calendars before suspensions, and suspensions before bars. A bar must fall on an open session of its listing venue, inside a listing interval and outside any suspension.
+- A file that does not match its manifest is refused before anything is written. Any invalid row rejects the whole batch before any data row is written. A rejected batch can be retried after the cause is fixed.
+- Rerunning an interrupted manifest resumes after its last committed chunk. Rerunning a committed manifest changes nothing.
+- Rows are idempotent per key, provider and revision. Identical values are skipped, a new revision number adds a row, and the same revision with different values rejects the batch. A stored bar cannot be withdrawn, because PR 1 requires a positive close; validation stops bad bars before they are written.
+- `--daily` accepts a file only when it continues the provider's committed coverage with no gap.
+- `verify` is read-only. The spec names the venue calendars, listing provider, price-provider schedule, benchmark, FX source schedule, and the carry and availability limits. None of these has a default. FX is never carried across a source cutover. The report lists each failing day and the contiguous passing runs.
+- `promote` repeats the verification under the writer lock. It requires the reviewed report's SHA-256 and refuses while any batch from the spec's providers is unfinished. The window is pinned to the highest row ID of each data table, so later revisions do not change it. The pins are global, so any newer ingest requires a fresh verification before promotion.
+- PostgreSQL serializes writers with an advisory lock. SQLite is for development and relies on `BEGIN IMMEDIATE` for each transaction.
+
+Production backfills, scheduling and promotion require separate approval.

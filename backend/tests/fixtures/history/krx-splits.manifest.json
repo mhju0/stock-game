@@ -1,0 +1,15 @@
+{
+  "coverage": {
+    "end": "1997-12-31",
+    "start": "1997-10-27"
+  },
+  "dataset": "kr-equity",
+  "file": "krx-splits.csv",
+  "id_scheme": "fixture",
+  "kind": "splits",
+  "license_ref": "synthetic-fixture",
+  "provider": "fixture-krx",
+  "retrieved_at": "2026-12-01T00:00:00Z",
+  "row_count": 1,
+  "sha256": "cb73a09e48146e8ed90444fc7e1a9f64238b470d8c5d7c42dfccd49826ed1e00"
+}

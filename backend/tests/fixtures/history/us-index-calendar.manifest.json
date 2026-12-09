@@ -1,0 +1,14 @@
+{
+  "coverage": {
+    "end": "1997-12-31",
+    "start": "1997-10-27"
+  },
+  "dataset": "us-index",
+  "file": "us-index-calendar.csv",
+  "kind": "calendar",
+  "license_ref": "synthetic-fixture",
+  "provider": "fixture-us",
+  "retrieved_at": "2026-12-01T00:00:00Z",
+  "row_count": 66,
+  "sha256": "61f59fda93ab2ef4667dc9470f25698e7518c9e5fe03ba30906f4750dbbdafc5"
+}
