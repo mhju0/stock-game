@@ -1,15 +1,16 @@
 # Stock Time Machine
 
-Replay past markets with virtual money. Choose a start date or a random run,
-build a portfolio and advance the trading clock. Compare the finished fund
-with the S&P 500 over the same period.
+Stock Time Machine is a paper-trading game for past markets. In a playable
+period, choose a date or random run, trade with virtual money, and compare the
+finished fund with the S&P 500 over the same period.
 
 **[Open Stock Time Machine](https://stock-game-gray.vercel.app/time-machine)**
 
-The app lists playable periods after their market data rights and coverage
-have been verified. Guests can resume their runs in the same browser and explicitly move
-them to an account later. An existing account can still open its saved live
-games from the Games screen.
+No historical periods are open at launch. You can browse saved portfolios and
+results in the [read-only demo](#browse-the-read-only-legacy-demo). The start
+screen lists periods as their data rights and coverage are verified. Guests
+can resume their historical runs in the same browser and move them to an
+account later. Existing accounts can still open saved live games from Games.
 
 <img src="docs/screenshots/stock-time-machine.png" width="900" alt="The live Stock Time Machine entry screen">
 
@@ -58,9 +59,11 @@ npm run dev
 
 Local development defaults to SQLite and the API at `http://127.0.0.1:8000`. See [backend configuration](backend/.env.example). Production builds require `VITE_API_URL`, `DATABASE_URL` and the matching `FRONTEND_URL`; interactive API docs and developer fund controls stay disabled by default.
 
-For historical development, apply migrations 005 through 008 to a disposable database
-after the app tables exist. The documented ingestion fixture exercises promotion
-without network access. [Migration and ingest commands](backend/scripts/migrations/README.md)
+For historical development, export `DATABASE_URL` for a disposable database
+in the shell that starts the backend. After the app tables exist, pass that
+same URL as `--database-url "$DATABASE_URL"` to migrations 005 through 008 and
+the ingest, verify, and promote commands. The synthetic fixture exercises
+promotion without network access. [Migration and ingest commands](backend/scripts/migrations/README.md)
 
 ## Scope and checks
 
