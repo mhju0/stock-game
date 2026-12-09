@@ -32,7 +32,7 @@ Light uses warm paper and white panels. Dark uses warm graphite with a lighter p
 
 Use the Stock Time Machine wordmark and language and theme controls in the saved-game workspace. The wordmark leads to Welcome. My Games stays available in the navigation, and the selected game's existing routes provide trading, portfolio, analysis and records.
 
-Align the saved-game heading, cards and actions to the same gutter. Give active games a filled Continue button and ended games an outlined View button. Let player-entered titles wrap. Give the saved value its own row in narrow cards. Use two columns for the other metrics while the labels fit and one column at larger text sizes. Let the mobile header scroll with the page so the wrapped controls stay clear of keyboard focus. Keep portfolio and benchmark strokes neutral. Use dedicated status colors for errors and confirmations in both languages.
+Align the saved-game heading, cards and actions to the same gutter. Give active games a filled Continue button and ended games an outlined View button. Let player-entered titles wrap. Give the saved value its own row in narrow cards. Use two columns for the other metrics while the labels fit and one column at larger text sizes. Let the mobile header scroll with the page so the wrapped controls stay clear of keyboard focus. On very short viewports, put the bottom navigation and its More menu in the page flow so every menu item can scroll into view. Keep portfolio and benchmark strokes neutral. Use dedicated status colors for errors and confirmations in both languages.
 
 ## Responsive and accessibility checks
 

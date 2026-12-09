@@ -404,10 +404,21 @@ test('keeps the authenticated shell usable on a narrow screen', async ({ page },
   await expect(page.getByRole('button', { name: 'Manage Active Strategy' })).toBeFocused()
   await expect(page.getByRole('button', { name: 'Manage Active Strategy' })).toBeInViewport()
 
-  await page.setViewportSize({ width: 320, height: 280 })
-  await page.getByText('More', { exact: true }).click()
-  await expect(page.locator('.mobile-more-menu')).toBeInViewport({ ratio: 1 })
-  await expect(page.locator('.mobile-more-menu').getByRole('link', { name: 'Analysis' })).toBeInViewport()
+  await page.setViewportSize({ width: 320, height: 220 })
+  const more = page.getByText('More', { exact: true })
+  await more.focus()
+  await page.keyboard.press('Enter')
+  const menu = page.locator('.mobile-more-menu')
+  for (const name of ['Analysis', 'Watchlist', 'Market', 'FX Exchange', 'Transactions']) {
+    await page.keyboard.press('Tab')
+    const link = menu.getByRole('link', { name, exact: true })
+    await expect(link).toBeFocused()
+    await expect(link).toBeInViewport()
+  }
+  await page.keyboard.press('Tab')
+  const logout = menu.getByRole('button', { name: 'Log Out' })
+  await expect(logout).toBeFocused()
+  await expect(logout).toBeInViewport()
 })
 
 for (const [lang, labels] of [
