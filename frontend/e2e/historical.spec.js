@@ -31,13 +31,14 @@ test('plays the historical guest loop and restores the run on reload', async ({ 
   expect(new Set(commands.map(command => command.key)).size).toBe(3)
 })
 
-async function delayOpeningWindows(page) {
+async function delayOpeningWindows(page, response) {
   await installHistoricalFixture(page)
   let releaseWindows
   const windowsReady = new Promise(resolve => { releaseWindows = resolve })
   await page.route('**/historical-games/windows', async route => {
     await windowsReady
-    await route.fallback()
+    if (response) await route.fulfill(response)
+    else await route.fallback()
   })
   return releaseWindows
 }
@@ -87,6 +88,33 @@ for (const name of ['Log In', 'Time Machine saves']) {
     }
   })
 }
+
+test('keeps the opening links visible when the period lookup is empty or fails', async ({ browser }) => {
+  for (const [response, label] of [
+    [{ json: { windows: [] } }, 'Log In'],
+    [{ status: 503, json: { detail: 'Fixture period request failed' } }, 'Time Machine saves'],
+  ]) {
+    const page = await browser.newPage({ viewport: { width: 320, height: 280 } })
+    const releaseWindows = await delayOpeningWindows(page, response)
+    try {
+      await page.goto('/time-machine')
+      const link = page.getByRole('link', { name: label, exact: true })
+      await link.focus()
+      await expect(link).toBeInViewport({ ratio: 1 })
+      releaseWindows()
+      if (response.status) {
+        await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 12_000 })
+      } else {
+        await expect(page.getByRole('heading', { name: 'No playable periods yet' })).toBeVisible()
+      }
+      await expect(link).toBeFocused()
+      await expect(link).toBeInViewport({ ratio: 1 })
+    } finally {
+      releaseWindows()
+      await page.close()
+    }
+  }
+})
 
 test('reflows enlarged records and renders the self-hosted font', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 })

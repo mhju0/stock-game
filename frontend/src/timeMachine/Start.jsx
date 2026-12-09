@@ -32,7 +32,7 @@ export function Welcome({ showGuide }) {
   useLayoutEffect(() => {
     const focused = document.activeElement
     if (opening.current?.contains(focused)) focused.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [playable])
+  }, [windowsQuery.data, windowsQuery.status])
 
   async function retryWindows(event) {
     const trigger = event.currentTarget
