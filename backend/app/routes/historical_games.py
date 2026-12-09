@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import DEMO_USERNAME, get_current_user
 from app.database import get_db
-from app.historical_ledger_models import ledger_metadata
+from app.historical_ledger_models import historical_positions, ledger_metadata
 from app.historical_session_models import historical_game_sessions
 from app.models import User
 from app.routes.history import get_historical_owner
@@ -63,7 +63,16 @@ class HistoricalOrder(HistoricalVersion):
     kind: Literal["buy", "sell"]
     symbol: str = Field(min_length=1, max_length=20)
     venue: str | None = Field(default=None, max_length=12)
-    quantity: int = Field(strict=True, ge=1, le=1_000_000)
+    quantity: int | None = Field(default=None, strict=True, ge=1, le=1_000_000)
+    close_all: bool = False
+
+    @model_validator(mode="after")
+    def validate_order_size(self):
+        if self.close_all and (self.kind != "sell" or self.quantity is not None):
+            raise ValueError("Closing a position is a sell order without a quantity")
+        if not self.close_all and self.quantity is None:
+            raise ValueError("Share quantity is required")
+        return self
 
 
 class HistoricalAdvance(HistoricalVersion):
@@ -76,6 +85,16 @@ class HistoricalGod(HistoricalVersion):
     enabled: bool
 
 
+class HistoricalGodCash(HistoricalVersion):
+    kind: Literal["god-cash"]
+    cash: Decimal = Field(ge=0, le=1_000_000_000_000, decimal_places=2)
+
+
+class HistoricalGodJump(HistoricalVersion):
+    kind: Literal["god-jump"]
+    date: date
+
+
 class HistoricalFinish(HistoricalVersion):
     kind: Literal["finish"]
     confirm: Literal[True]
@@ -86,7 +105,8 @@ class HistoricalArchive(HistoricalVersion):
 
 
 HistoricalCommand = Annotated[
-    HistoricalOrder | HistoricalAdvance | HistoricalGod | HistoricalFinish | HistoricalArchive,
+    HistoricalOrder | HistoricalAdvance | HistoricalGod | HistoricalGodCash | HistoricalGodJump
+    | HistoricalFinish | HistoricalArchive,
     Field(discriminator="kind"),
 ]
 GuestHeader = Annotated[str, Header(alias="X-Historical-Guest", min_length=32, max_length=128)]
@@ -100,7 +120,9 @@ def gameplay_available(db):
     if not historical_schema_available(db):
         return False
     inspector = inspect(db.connection())
-    return all(inspector.has_table(name) for name in ledger_metadata.tables)
+    return all(inspector.has_table(name) for name in ledger_metadata.tables) and any(
+        column["name"] == "share_ratio" for column in inspector.get_columns(historical_positions.name)
+    )
 
 
 def require_gameplay(db):

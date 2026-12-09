@@ -6,12 +6,13 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import select
+from sqlalchemy import inspect, select, update
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.historical_ledger_models import historical_commands, historical_positions
 from app.historical_session_models import historical_game_sessions
+from app.history_models import split_events
 from app.main import app
 from app.models import User
 from app.services.history_ingestion import parse_spec, promote, verify_coverage
@@ -171,3 +172,82 @@ def test_daily_keeps_original_attempt_after_guest_import(gameplay):
     assert resume.status_code == 201
     assert resume.json()["id"] == account["id"]
     assert client.get(f"{API}/{saved['id']}", headers=headers).status_code == 200
+
+
+def test_unranked_god_tools_preserve_fills_and_rewind_the_chart(gameplay):
+    client = gameplay
+    auth = bearer()
+    game = client.post(API, json=setup_body(), headers=auth).json()
+    game_id = game["id"]
+    cash = {"kind": "god-cash", "cash": 100_000_000, "version": 1}
+    assert send(client, game_id, "forbidden-cash", cash, auth).status_code == 403
+    actions = (
+        {"kind": "buy", "symbol": "000001", "quantity": 4},
+        {"kind": "god", "enabled": True},
+        {"kind": "advance", "step": "week"},
+        {"kind": "god-cash", "cash": 100_000_000},
+        {"kind": "god-jump", "date": game["start"]},
+    )
+    for seq, action in enumerate(actions, start=1):
+        response = send(client, game_id, f"god-tool-{seq}", {**action, "version": seq}, auth)
+        assert response.status_code == 200, response.json()
+    detail = client.get(f"{API}/{game_id}", headers=auth).json()
+    assert detail["date"] == game["start"]
+    assert float(detail["cash"]) == 100_000_000
+    assert len(detail["trades"]) == 1
+    assert all(point["date"] <= game["start"] for point in detail["points"])
+    assert detail["performance"]["stars"] is None
+
+
+def test_same_day_trade_is_eligible_for_independent_stars(gameplay):
+    headers = bearer()
+    game_id = gameplay.post(API, json=setup_body(), headers=headers).json()["id"]
+    order = {"kind": "buy", "symbol": "000001", "quantity": 1, "version": 1}
+    assert send(gameplay, game_id, "first-day-buy", order, headers).status_code == 200
+    finish = {"kind": "finish", "confirm": True, "version": 2}
+    response = send(gameplay, game_id, "first-day-end", finish, headers)
+    assert response.status_code == 200
+    assert response.json()["result"]["checks"] == {"preserved": True, "pace": True, "benchmark": False}
+
+
+@pytest.mark.parametrize("rewind_only", [False, True])
+def test_god_split_round_trip_and_fractional_liquidation(gameplay, db_engine, rewind_only):
+    with db_engine.begin() as conn:
+        conn.execute(update(split_events).values(numerator=3))
+    auth = bearer()
+    game = gameplay.post(API, json=setup_body(god_mode=True), headers=auth).json()
+    actions = [
+        {"kind": "god-jump", "date": "1997-12-22"},
+        {"kind": "buy", "symbol": "000001", "quantity": 1},
+        {"kind": "god-jump", "date": game["start"]},
+    ]
+    if not rewind_only:
+        actions.append({"kind": "god-jump", "date": "1997-12-22"})
+    actions.append({"kind": "sell", "symbol": "000001", **(
+        {"close_all": True} if rewind_only else {"quantity": 1}
+    )})
+    for seq, action in enumerate(actions, start=1):
+        response = send(gameplay, game["id"], f"god-split-{seq}", {**action, "version": seq}, auth)
+        assert response.status_code == 200, response.json()
+    assert gameplay.get(f"{API}/{game['id']}", headers=auth).json()["holdings"] == []
+
+
+def test_initial_ledger_upgrade_preserves_quantity_and_order_retry(gameplay, db_engine):
+    headers = bearer()
+    game = gameplay.post(API, json=setup_body(), headers=headers).json()
+    order = {"kind": "buy", "symbol": "000001", "quantity": 2, "version": 1}
+    original = send(gameplay, game["id"], "first-live-order", order, headers)
+    assert original.status_code == 200
+    with db_engine.begin() as conn:
+        conn.exec_driver_sql("ALTER TABLE historical_positions DROP COLUMN share_ratio")
+        ledger_migration.migrate(conn, False)
+        assert "share_ratio" not in {col["name"] for col in inspect(conn).get_columns("historical_positions")}
+        ledger_migration.migrate(conn, True)
+    with db_engine.begin() as conn:
+        ledger_migration.migrate(conn, False)
+        assert conn.execute(select(historical_positions.c.share_ratio)).scalar_one() is None
+    again = send(gameplay, game["id"], "first-live-order", order, headers)
+    assert again.json() == original.json()
+    detail = gameplay.get(f"{API}/{game['id']}", headers=headers).json()
+    assert float(detail["holdings"][0]["quantity"]) == 2
+    assert len(detail["trades"]) == 1

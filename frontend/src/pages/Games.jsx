@@ -1,9 +1,8 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { UserContext } from '../context/userContext'
 import {
-  useCreateSessionMutation,
   useDeleteSessionMutation,
   useSessionListQuery,
   useUpdateSessionMutation,
@@ -11,52 +10,6 @@ import {
 import { formatDateTime, formatMoney } from '../utils/formatters'
 import { useDialogMechanics } from '../dialog/useDialogMechanics'
 import { gamePath, sessionStatusLabelKey } from '../sessionRoutes'
-
-const CASH_PRESETS = [
-  { value: 1_000_000, labelKey: 'games.cashPreset1m' },
-  { value: 5_000_000, labelKey: 'games.cashPreset5m' },
-  { value: 10_000_000, labelKey: 'games.cashPreset10m' },
-  { value: 50_000_000, labelKey: 'games.cashPreset50m' },
-]
-
-const DURATION_PRESETS = [
-  { value: 7, labelKey: 'games.durationPreset7' },
-  { value: 30, labelKey: 'games.durationPreset30' },
-  { value: 90, labelKey: 'games.durationPreset90' },
-  { value: 180, labelKey: 'games.durationPreset180' },
-]
-
-function parseIntegerInput(value) {
-  const normalized = String(value).trim()
-  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(normalized)) return NaN
-  return Number(normalized.replaceAll(',', ''))
-}
-
-function formatIntegerInput(value) {
-  const number = parseIntegerInput(value)
-  return Number.isFinite(number) ? number.toLocaleString('ko-KR') : String(value)
-}
-
-function normalizeSetupDefaults(defaults) {
-  if (!defaults || typeof defaults !== 'object') return null
-
-  const startingBalance = Number(defaults.starting_balance_krw)
-  const durationDays = Number(defaults.duration_days)
-
-  return {
-    title: typeof defaults.title === 'string' ? defaults.title : '',
-    starting_balance_krw: Number.isFinite(startingBalance) && startingBalance > 0
-      ? startingBalance
-      : 10_000_000,
-    duration_days: Number.isFinite(durationDays) && durationDays > 0
-      ? Math.round(durationDays)
-      : 30,
-  }
-}
-
-function isPresetValue(presets, value) {
-  return presets.some((preset) => preset.value === value)
-}
 
 function gameProgressPercent(session) {
   const start = new Date(session.start_date).getTime()
@@ -130,185 +83,6 @@ function ModalShell({ title, description, closeLabel, onClose, dismissible = tru
         {children}
       </div>
     </div>
-  )
-}
-
-function CreateGameModal({ t, initialSetup, onClose, onCreate, onCreated }) {
-  const setupDefaults = normalizeSetupDefaults(initialSetup)
-  const initialCash = setupDefaults?.starting_balance_krw || 10_000_000
-  const initialDuration = setupDefaults?.duration_days || 30
-  const [title, setTitle] = useState(setupDefaults?.title || '')
-  const [cashMode, setCashMode] = useState(isPresetValue(CASH_PRESETS, initialCash) ? 'preset' : 'custom')
-  const [cashInput, setCashInput] = useState(formatIntegerInput(String(initialCash)))
-  const [durationMode, setDurationMode] = useState(isPresetValue(DURATION_PRESETS, initialDuration) ? 'preset' : 'custom')
-  const [durationInput, setDurationInput] = useState(String(initialDuration))
-  const [creating, setCreating] = useState(false)
-  const [error, setError] = useState('')
-  const cashInputRef = useRef(null)
-  const durationInputRef = useRef(null)
-
-  const titleTooLong = title.trim().length > 80
-  const startingValue = parseIntegerInput(cashInput)
-  const durationValue = parseIntegerInput(durationInput)
-  const invalidStartingCash = !Number.isSafeInteger(startingValue) || startingValue <= 0 || startingValue > 1_000_000_000_000
-  const invalidDuration = !Number.isSafeInteger(durationValue) || durationValue <= 0 || durationValue > 3650
-  const disabled = creating || titleTooLong || invalidStartingCash || invalidDuration
-
-  const selectCashPreset = (value) => {
-    setCashMode('preset')
-    setCashInput(formatIntegerInput(String(value)))
-  }
-
-  const selectCustomCash = () => {
-    setCashMode('custom')
-    window.requestAnimationFrame(() => cashInputRef.current?.focus())
-  }
-
-  const selectDurationPreset = (value) => {
-    setDurationMode('preset')
-    setDurationInput(String(value))
-  }
-
-  const selectCustomDuration = () => {
-    setDurationMode('custom')
-    window.requestAnimationFrame(() => durationInputRef.current?.focus())
-  }
-
-  const submit = async (event) => {
-    event.preventDefault()
-    if (disabled) return
-
-    setCreating(true)
-    setError('')
-    try {
-      const data = await onCreate({
-        title: title.trim() || null,
-        starting_balance_krw: startingValue,
-        duration_days: Math.round(durationValue),
-      })
-      if (data?.session?.id) onCreated(data.session)
-    } catch (requestError) {
-      setError(requestError.message || t('common.error'))
-    } finally {
-      setCreating(false)
-    }
-  }
-
-  return (
-    <ModalShell
-      title={t('games.setupTitle')}
-      description={setupDefaults ? t('games.replaySetupHelper') : t('games.createModalHelper')}
-      closeLabel={t('common.close')}
-      onClose={onClose}
-      dismissible={!creating}
-      maxWidth={640}
-    >
-      <form onSubmit={submit} className="game-create-form">
-        <label>
-          <span className="setup-label">{t('games.gameName')}</span>
-          <input
-            className="input"
-            data-autofocus="true"
-            value={title}
-            maxLength={80}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder={t('games.gameNamePlaceholder')}
-          />
-          {titleTooLong && (
-            <span className="form-error">{t('games.titleTooLong')}</span>
-          )}
-        </label>
-
-        <section className="game-option-section" aria-labelledby="cash-preset-title">
-          <div id="cash-preset-title" className="game-option-title">{t('games.startingCash')}</div>
-          <div className="game-chip-grid">
-            {CASH_PRESETS.map((preset) => (
-              <button
-                key={preset.value}
-                type="button"
-                className={`game-chip ${cashMode === 'preset' && startingValue === preset.value ? 'game-chip-selected' : ''}`}
-                onClick={() => selectCashPreset(preset.value)}
-              >
-                {t(preset.labelKey)}
-              </button>
-            ))}
-            <button
-              type="button"
-              className={`game-chip ${cashMode === 'custom' ? 'game-chip-selected' : ''}`}
-              onClick={selectCustomCash}
-            >
-              {t('games.customAmount')}
-            </button>
-          </div>
-          {cashMode === 'custom' && (
-            <label className="game-custom-field">
-              <span className="setup-label">{t('games.customAmountLabel')}</span>
-              <input
-                ref={cashInputRef}
-                className="input"
-                inputMode="numeric"
-                value={cashInput}
-                onChange={(event) => setCashInput(formatIntegerInput(event.target.value))}
-                placeholder="10,000,000"
-              />
-            </label>
-          )}
-          {invalidStartingCash && (
-            <span className="form-error">{t('games.startingCashError')}</span>
-          )}
-        </section>
-
-        <section className="game-option-section" aria-labelledby="duration-preset-title">
-          <div id="duration-preset-title" className="game-option-title">{t('games.duration')}</div>
-          <div className="game-chip-grid">
-            {DURATION_PRESETS.map((preset) => (
-              <button
-                key={preset.value}
-                type="button"
-                className={`game-chip ${durationMode === 'preset' && durationValue === preset.value ? 'game-chip-selected' : ''}`}
-                onClick={() => selectDurationPreset(preset.value)}
-              >
-                {t(preset.labelKey)}
-              </button>
-            ))}
-            <button
-              type="button"
-              className={`game-chip ${durationMode === 'custom' ? 'game-chip-selected' : ''}`}
-              onClick={selectCustomDuration}
-            >
-              {t('games.customDuration')}
-            </button>
-          </div>
-          {durationMode === 'custom' && (
-            <label className="game-custom-field">
-              <span className="setup-label">{t('games.customDurationLabel')}</span>
-              <input
-                ref={durationInputRef}
-                className="input"
-                inputMode="numeric"
-                value={durationInput}
-                onChange={(event) => setDurationInput(event.target.value)}
-                placeholder="30"
-              />
-            </label>
-          )}
-          {invalidDuration && (
-            <span className="form-error">{t('games.durationError')}</span>
-          )}
-        </section>
-
-        {error && <div className="form-error form-error-block">{error}</div>}
-
-        <div className="game-modal-actions">
-          <button type="button" className="btn" onClick={onClose} disabled={creating}>
-            {t('common.cancel')}
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={disabled}>
-            {creating ? t('common.loading') : t('games.startGame')}
-          </button>
-        </div>
-      </form>
-    </ModalShell>
   )
 }
 
@@ -621,13 +395,11 @@ function DeleteGameModal({ session, t, onClose, onDelete, onDeleted }) {
   )
 }
 
-function Games({ startSetup = false }) {
+function Games() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
-  const location = useLocation()
   const { currentUserId } = useContext(UserContext)
   const sessionsQuery = useSessionListQuery(currentUserId, { includeAll: true })
-  const createSessionMutation = useCreateSessionMutation(currentUserId)
   const updateSessionMutation = useUpdateSessionMutation(currentUserId)
   const deleteSessionMutation = useDeleteSessionMutation(currentUserId)
   const sessions = useMemo(
@@ -638,8 +410,6 @@ function Games({ startSetup = false }) {
     sessionsQuery.isFetching && !sessionsQuery.data
   )
 
-  const [showSetup, setShowSetup] = useState(startSetup)
-  const [setupDefaults, setSetupDefaults] = useState(() => normalizeSetupDefaults(location.state?.setupDefaults))
   const [managingSession, setManagingSession] = useState(null)
   const [deletingSession, setDeletingSession] = useState(null)
   const [archivingSession, setArchivingSession] = useState(null)
@@ -661,13 +431,6 @@ function Games({ startSetup = false }) {
     return () => clearTimeout(coldStartTimerRef.current)
   }, [loading])
 
-  useEffect(() => {
-    if (startSetup) {
-      setSetupDefaults(normalizeSetupDefaults(location.state?.setupDefaults))
-      setShowSetup(true)
-    }
-  }, [startSetup, location.state])
-
   const activeSessions = useMemo(
     () => sessions.filter((session) => session.status === 'active'),
     [sessions]
@@ -676,10 +439,6 @@ function Games({ startSetup = false }) {
     () => sessions.filter((session) => session.status !== 'active'),
     [sessions]
   )
-
-  const handleCreated = (session) => {
-    navigate(gamePath(session.id), { replace: true })
-  }
 
   const handleUpdated = () => {
     setManagingSession(null)
@@ -722,15 +481,12 @@ function Games({ startSetup = false }) {
             <span>{t('games.historyCount', { count: otherSessions.length })}</span>
           </div>
         </div>
-        <button type="button" className="btn btn-primary games-create-btn" onClick={() => {
-          setSetupDefaults(null)
-          setShowSetup(true)
-        }}>
+        <Link to="/time-machine/new" className="btn btn-primary games-create-btn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />
           </svg>
           <span>{t('games.create')}</span>
-        </button>
+        </Link>
       </div>
 
       {sessions.length === 0 && (
@@ -738,10 +494,7 @@ function Games({ startSetup = false }) {
           title={t('games.emptyTitle')}
           body={t('games.emptyBody')}
           actionLabel={t('games.create')}
-          onAction={() => {
-            setSetupDefaults(null)
-            setShowSetup(true)
-          }}
+          onAction={() => navigate('/time-machine/new')}
         />
       )}
 
@@ -785,19 +538,6 @@ function Games({ startSetup = false }) {
             ))}
           </div>
         </section>
-      )}
-
-      {showSetup && (
-        <CreateGameModal
-          t={t}
-          initialSetup={setupDefaults}
-          onClose={() => {
-            setShowSetup(false)
-            setSetupDefaults(null)
-          }}
-          onCreate={(payload) => createSessionMutation.mutateAsync(payload)}
-          onCreated={handleCreated}
-        />
       )}
 
       {managingSession && (

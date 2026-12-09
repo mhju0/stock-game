@@ -97,7 +97,7 @@ def score(market, *, days, traded):
     years = elapsed / 365.25
     pace = 1.07 ** years - 1
     checks = None
-    if traded and not game["god_used"] and elapsed > 0 and actual is not None:
+    if traded and not game["god_used"] and actual is not None:
         checks = {
             "preserved": actual >= 0,
             "pace": actual >= pace,
