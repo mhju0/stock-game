@@ -1092,7 +1092,8 @@ shareable poster keep their own visual roles.
 Replace medals with three independent stars. Award one each for preserving
 starting capital, meeting the 7%-a-year pace, and strictly beating an S&P 500
 price-index buy-and-hold over the same window. Count only ended, eligible
-games with at least one trade. God Mode and live games earn no stars.
+games with at least one trade. Enabling God Mode at any point permanently
+disqualifies that run from stars and Records totals. Live games earn no stars.
 Show active star pace and totals in Records. Lead the result with the number
 of trading days and the fund and S&P 500 returns over that period. Show
 annualized figures for runs of at least a year. KOSPI remains an optional
@@ -1104,7 +1105,8 @@ Use daily prices without dividends, trade fees, conversion fees or tax.
 Compare KRW games with the same S&P 500 holding converted using daily USD/KRW.
 Use the daily close where available and the Federal Reserve H.10 noon buying
 rate before December 2003, from 1981-04-13. Label the measure and use the
-labeled USD benchmark where the approved prototype has no conversion basis.
+labeled USD benchmark only for verified windows explicitly approved for
+that basis. Missing required FX makes the comparison unavailable.
 Show the effect of FX by comparing the actual result with the same trades at
 the frozen starting rate, alongside the S&P 500 return in USD and game
 currency. This makes currency effects visible without introducing fees.
@@ -1112,8 +1114,8 @@ currency. This makes currency effects visible without introducing fees.
 
 ## 2026-12-07 — Historical coverage and v2 rollout (Round 7)
 
-The approved prototype carries 24 US stocks and the S&P 500 back to 1980,
-with US scenarios for the 1980 rate cycle, the 1987 crash and the 1995 boom.
+The approved prototype covers 24 US stocks across its full history. The
+S&P 500 and some US stocks reach back to 1980, with US scenarios for the 1980 rate cycle, the 1987 crash and the 1995 boom.
 Its Korea and mixed calendar starts in 2000, and KRW-based US play starts on
 1981-04-13. These windows reflect the prototype's available data.
 
