@@ -155,3 +155,19 @@ def test_postgres_double_submit_keeps_one_fill(pg_schema):
             assert conn.execute(select(historical_game_sessions.c.version)).scalar_one() == 2
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+def test_daily_keeps_original_attempt_after_guest_import(gameplay):
+    client = gameplay
+    headers = bearer()
+    body = setup_body(daily=True)
+    account = client.post(API, headers=headers, json=body).json()
+    guest = client.post(f"{API}/guest").json()
+    guest_auth = {"X-Historical-Guest": guest["credential"]}
+    saved = client.post(API, headers=guest_auth, json=body).json()
+    assert account["id"] != saved["id"]
+    assert client.post(f"{API}/claim", headers={**headers, **guest_auth}).status_code == 204
+    resume = client.post(API, headers=headers, json=body)
+    assert resume.status_code == 201
+    assert resume.json()["id"] == account["id"]
+    assert client.get(f"{API}/{saved['id']}", headers=headers).status_code == 200
