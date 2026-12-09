@@ -66,7 +66,7 @@ def universe(
     }
 
 
-@router.get("/{ticker}")
+@router.get("/{ticker:path}")
 def history(
     response: Response,
     db: Annotated[Session, Depends(get_db)],
@@ -91,17 +91,19 @@ def history(
     if market.blind:
         earliest = session["sim_start"]
     rate = market.rate()
+    benchmark = None if market.blind else market.benchmark_close()
     return {
         "as_of": market.label_date(market.day),
         "asset": market.public_asset(asset),
         "bars": [
             {"date": market.label_date(row.bar_date), "close": row.close}
-            for row in market.bars(asset["instrument_id"], earliest)[-limit:]
+            for row in market.bars(asset["instrument_id"], earliest, limit=limit)
         ],
         "benchmark": [
             {"date": market.label_date(row.bar_date), "close": row.close}
-            for row in market.benchmark_bars(earliest)[-limit:]
-        ],
+            for row in market.benchmark_bars(earliest, limit=limit)
+        ] if not market.blind else [],
+        "benchmark_close": {"date": benchmark.bar_date, "close": benchmark.close} if benchmark else None,
         "fx": None if rate is None or market.blind else {
             "date": rate.rate_date, "rate": rate.rate, "provider": rate.provider,
         },

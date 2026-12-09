@@ -8,7 +8,7 @@ import hmac
 import json
 
 from fastapi import HTTPException
-from sqlalchemy import inspect, select
+from sqlalchemy import and_, func, inspect, or_, select
 from sqlalchemy.orm import Session
 
 from app.auth import SECRET_KEY
@@ -52,7 +52,7 @@ class HistoricalMarket:
     def known(self, table, *conditions, key, as_of=None):
         return latest_rows(
             self.db.connection(), table, *conditions, key=key, pin=self.pins[table.name],
-            as_of=as_of or _cutoff(self.day, min(24, self.spec.bar_availability_hours)),
+            as_of=as_of or _cutoff(self.day, self.spec.bar_availability_hours),
         )
 
     def universe(self):
@@ -112,23 +112,29 @@ class HistoricalMarket:
             raise HTTPException(status_code=409, detail="Specify a venue for this symbol")
         return candidates[0]
 
-    def bars(self, instrument_id: int, start: date, *, provider: str | None = None):
-        providers = {provider} if provider else {entry.provider for entry in self.spec.prices}
-        rows = self.known(
+    def bars(self, instrument_id: int, start: date, *, provider: str | None = None, limit: int = 400):
+        bars = price_bars.c
+        schedule = [
+            and_(bars.provider == entry.provider, bars.bar_date >= entry.start,
+                 bars.bar_date < entry.end if entry.end is not None else True)
+            for entry in self.spec.prices
+        ]
+        ranked = select(
             price_bars,
-            price_bars.c.instrument_id == instrument_id,
-            price_bars.c.provider.in_(providers),
-            price_bars.c.bar_date.between(start, self.day),
-            key=("instrument_id", "bar_date"),
-        )
-        return sorted(
-            (row for row in rows if provider or any(
-                entry.provider == row.provider and entry.covers(row.bar_date) for entry in self.spec.prices
-            )),
-            key=lambda row: row.bar_date,
-        )
+            func.row_number().over(
+                partition_by=bars.bar_date, order_by=bars.revision.desc()
+            ).label("position"),
+        ).where(
+            bars.instrument_id == instrument_id, bars.bar_date.between(start, self.day),
+            bars.id <= self.pins["price_bars"],
+            bars.available_at <= _cutoff(self.day, self.spec.bar_availability_hours),
+            bars.provider == provider if provider else or_(*schedule),
+        ).subquery()
+        newest_first = self.db.execute(select(ranked).where(ranked.c.position == 1)
+                                       .order_by(ranked.c.bar_date.desc()).limit(limit)).all()
+        return list(reversed(newest_first))
 
-    def benchmark_bars(self, start: date):
+    def benchmark_bars(self, start: date, *, limit: int = 400):
         identifier = self.spec.benchmark["security_id"]
         instrument_id = self.db.execute(select(instrument_identifiers.c.instrument_id).where(
             instrument_identifiers.c.scheme == self.spec.id_scheme,
@@ -136,7 +142,22 @@ class HistoricalMarket:
         )).scalar_one_or_none()
         if instrument_id is None:
             return []
-        return self.bars(instrument_id, start, provider=self.spec.benchmark["provider"])
+        return self.bars(instrument_id, start, provider=self.spec.benchmark["provider"], limit=limit)
+
+    def benchmark_close(self):
+        venue = self.spec.benchmark["venue"]
+        floor = self.day - timedelta(days=self.spec.benchmark["max_carry_days"])
+        sessions = self.known(
+            trading_days, trading_days.c.venue == venue,
+            trading_days.c.provider == self.spec.calendars[venue],
+            trading_days.c.session_date.between(floor, self.day),
+            key=("venue", "session_date"),
+        )
+        relevant_day = max((row.session_date for row in sessions if row.is_open), default=None)
+        if relevant_day is None:
+            return None
+        bars = self.benchmark_bars(relevant_day, limit=1)
+        return next((row for row in bars if row.bar_date == relevant_day), None)
 
     def rate(self, *, fill_at=None):
         fx = self.spec.fx
@@ -146,7 +167,7 @@ class HistoricalMarket:
         if entry is None:
             return None
         earliest = max(entry.start, self.day - timedelta(days=fx["max_carry_days"]))
-        cutoff = _cutoff(self.day, min(24, fx["availability_hours"]))
+        cutoff = _cutoff(self.day, fx["availability_hours"])
         if fill_at is not None:
             cutoff = min(cutoff, fill_at)
         rates = self.known(
