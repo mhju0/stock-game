@@ -1162,3 +1162,13 @@ Select the paid US source after verifying coverage and public display
 rights for both equities and the S&P 500. Use synthetic fixtures for the
 approved price and FX storage PR on disposable databases so the schema can
 be verified ahead of vendor selection.
+
+## 2026-12-09 — Isolate historical sessions from live sessions
+
+Store historical sessions in separate manually migrated tables. The pinned
+playable-window ID identifies the dataset version. Simulation start, current,
+and end dates are calendar dates. Existing live sessions keep their timestamp
+and lifecycle rules, allowing the live deployment to run before migration 007.
+One historical session has exactly one account or guest owner. Guest credentials
+are scoped to historical routes and stored only as digests. Transfer replaces
+the guest owner with the authenticated account in a single transaction.
