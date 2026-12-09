@@ -853,33 +853,49 @@ test('distinguishes demo maintenance sign-in from the standard login link', asyn
   await page.getByRole('link', { name: '일반 로그인 화면으로', exact: true }).click()
   await expect(page).toHaveURL('/login')
   await expect(page.getByRole('heading', { name: '다시 오신 것을 환영해요' })).toBeVisible()
+  await page.goBack()
+  const standardLogin = page.getByRole('link', { name: '일반 로그인 화면으로', exact: true })
+  await expect(standardLogin).toBeVisible()
+  await standardLogin.focus()
+  await page.goForward()
+  await expect(page.getByRole('main')).toBeFocused()
 })
 
-test('presents the simulator clearly before sign in', async ({ page }, testInfo) => {
-  await page.addInitScript(() => localStorage.setItem('lang', 'en'))
+test('keeps the opening and sign-in connected when no periods are available', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('lang', 'en')
+    localStorage.setItem('stockGameHistoricalGuideSeen', '1')
+  })
+  await page.route('**/historical-games/windows', route => route.fulfill({
+    json: { windows: [] },
+    headers: { 'Access-Control-Allow-Origin': '*' },
+  }))
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/login')
+  await page.goto('/')
 
   expect(await page.evaluate(() => localStorage.getItem('stockGameToken'))).toBeNull()
-  await expect(page.getByRole('heading', { name: 'Practice the market Keep the lesson' })).toBeVisible()
-  await expect(page.getByText('Virtual cash, real market data')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
-  await expect(page.getByText('Read-only demo account', { exact: true })).toBeVisible()
-  await expect(page.getByText('Password: demo1234', { exact: true })).toBeVisible()
-  const authThemeToggle = page.getByRole('button', { name: 'Use light theme' })
-  await expect(authThemeToggle).toBeVisible()
-  await page.screenshot({ path: testInfo.outputPath('auth-showcase.png'), fullPage: true, animations: 'disabled' })
-
-  await authThemeToggle.click()
+  await expect(page.getByRole('heading', { name: 'No playable periods yet' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'How to play' })).toHaveCount(1)
+  await page.getByRole('button', { name: 'Use light theme' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  await expect(page.locator('.auth-story')).toHaveCSS('color', 'rgb(244, 247, 251)')
-  await page.screenshot({ path: testInfo.outputPath('auth-showcase-light.png'), fullPage: true, animations: 'disabled' })
 
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(page.locator('.auth-story')).toBeHidden()
-  await expect(page.locator('.auth-mobile-brand')).toBeVisible()
+  const brand = page.getByRole('link', { name: 'Stock Time Machine' })
+  const before = await brand.boundingBox()
+  await page.getByRole('link', { name: 'Log In' }).click()
+  await expect(page.getByRole('heading', { name: 'Welcome back', level: 1 })).toBeVisible()
+  await expect(page.getByRole('main')).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Use dark theme' })).toBeVisible()
+  await expect(page.getByText('Read-only demo account', { exact: true })).toBeVisible()
+  await expect(page.getByText('Password: demo1234', { exact: true })).toBeVisible()
+  expect(await brand.boundingBox()).toEqual(before)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  await page.screenshot({ path: testInfo.outputPath('auth-mobile.png'), fullPage: true, animations: 'disabled' })
+  await brand.click()
+  await expect(page.getByRole('heading', { name: 'No playable periods yet' })).toBeVisible()
+  await page.getByRole('link', { name: 'Time Machine saves' }).click()
+  await page.getByRole('link', { name: 'Existing account games' }).click()
+  await expect(page).toHaveURL('/login')
+  await expect(page.getByRole('main')).toBeFocused()
 })
 
 test('keeps secondary workspaces clear and connected', async ({ page }, testInfo) => {

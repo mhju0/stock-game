@@ -1,6 +1,6 @@
 import { BrowserRouter, Routes, Route, NavLink, Navigate, Outlet, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { lazy, Suspense, useContext, useEffect } from "react";
+import { lazy, Suspense, useContext, useEffect, useState } from "react";
 import { UserContext } from "./context/userContext";
 import { isAuthenticated } from "./auth";
 import { useSessionDetailQuery, useSessionListQuery } from "./query/queries";
@@ -10,6 +10,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import BrandMark from "./components/BrandMark";
 import DemoAccess from "./components/DemoAccess";
 import ThemeToggle from "./components/ThemeToggle";
+import { EntryNavigationContext } from "./components/entryNavigation";
 import "./App.css";
 
 const TimeMachine = lazy(() => import("./timeMachine/TimeMachine"));
@@ -298,17 +299,24 @@ function AppLayout() {
   );
 }
 
-function App() {
+function AuthRoute({ Page }) {
+  const { pathname, search } = useLocation();
+  return <Page key={pathname + search} />;
+}
+
+function AppRoutes() {
+  const location = useLocation();
+  const [initialLocation] = useState(location);
   return (
-    <BrowserRouter>
+    <EntryNavigationContext.Provider value={location !== initialLocation}>
       <div className="app">
         <Suspense fallback={<RouteLoading />}>
           <Routes>
-            <Route path="/" element={<Navigate to="/time-machine" replace />} />
+            <Route path="/" element={<Navigate to="/time-machine" replace state={{ openingAlias: true }} />} />
             <Route path="/time-machine/*" element={<TimeMachine />} />
             <Route path="/games/new" element={<Navigate to="/time-machine/new" replace />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
+            <Route path="/login" element={<AuthRoute Page={Login} />} />
+            <Route path="/register" element={<AuthRoute Page={Register} />} />
             <Route path="/*" element={
               <RequireAuth>
                 <AppLayout />
@@ -317,8 +325,12 @@ function App() {
           </Routes>
         </Suspense>
       </div>
-    </BrowserRouter>
+    </EntryNavigationContext.Provider>
   );
+}
+
+function App() {
+  return <BrowserRouter><AppRoutes /></BrowserRouter>;
 }
 
 export default App;

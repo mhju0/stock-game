@@ -1,7 +1,9 @@
 import { useLanguage } from './labels'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { isAuthenticated } from '../auth'
 import { historicalIdentity, historicalPath, startHistoricalGame } from './api'
 import { base, eligibleEras, eras, formattedDate, money, runPath } from './data'
 import { Heading, LinkButton, Panel, Wait } from './parts'
@@ -16,10 +18,34 @@ function windowLabel(window, lang) {
 }
 
 export function Welcome({ showGuide }) {
+  const { t } = useTranslation()
   const lang = useLanguage()
   const ko = lang === 'ko'
   const windowsQuery = useWindowList()
   const windows = windowsQuery.data?.windows || []
+  const windowsUnavailable = windowsQuery.isPending || windowsQuery.isError
+  const playable = !windowsUnavailable && windows.length > 0
+  const signedIn = isAuthenticated()
+  const accountPath = signedIn ? '/games' : '/login'
+  const accountLabel = t(signedIn ? 'entry.accountGames' : 'auth.login')
+  const opening = useRef(null)
+  useLayoutEffect(() => {
+    const focused = document.activeElement
+    if (opening.current?.contains(focused)) focused.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [playable])
+
+  async function retryWindows(event) {
+    const trigger = event.currentTarget
+    const hadFocus = document.activeElement === trigger
+    const result = await windowsQuery.refetch()
+    if (hadFocus && result.isSuccess) {
+      requestAnimationFrame(() => {
+        if (!trigger.isConnected && document.activeElement === document.body) {
+          opening.current?.closest('main')?.focus({ preventScroll: true })
+        }
+      })
+    }
+  }
   const playableEras = eligibleEras(windows)
   const [chosenDate, setChosenDate] = useState('')
   const first = windows.at(-1)?.start_date
@@ -28,21 +54,17 @@ export function Welcome({ showGuide }) {
   const [year, month, day] = date.split('-')
   const displayDate = ko ? `${year}.${month}.${day}` : `${month}/${day}/${year}`
   return <>
-    <Heading title={ko ? '언제부터 시작해 볼까요?' : 'When do you want to start?'}
-      subtitle={first ? (ko ? '과거의 시장에서 나만의 펀드를 운용해 보세요.' : 'Run your own fund in a past market.') : undefined}>
-      <button className="tm-text-button" onClick={showGuide}>{ko ? '게임 방법' : 'How to play'}</button>
-    </Heading>
-    {windowsQuery.isPending || windowsQuery.isError ? <Wait lang={lang} error={windowsQuery.error} retry={windowsQuery.refetch} />
-      : windows.length === 0 ? <Panel title={ko ? '플레이 가능한 기간이 아직 없습니다' : 'No playable periods yet'}>
-        <p>{ko ? '가격 데이터의 이용 권한과 거래일을 확인한 기간부터 열립니다.'
-          : 'Periods open after market data rights and trading-day coverage are verified.'}</p>
-        <LinkButton to="/login">{ko ? '기존 계정 로그인' : 'Sign in to an existing account'}</LinkButton>
-      </Panel> : <>
+    <div ref={opening} className={playable ? 'entry-playable' : 'entry-split'}>
+      <Heading title={t(playable ? 'entry.chooseStart' : 'entry.introductionTitle')}
+        subtitle={t('entry.introduction')}>
+        <button type="button" className="tm-text-button" onClick={showGuide}>{t('entry.guide')}</button>
+      </Heading>
+      {playable && <>
         <div className="tm-start-grid">
-          <section className="tm-choice">
-            <h2>{ko ? '직접 선택' : 'Any date'}</h2>
+          <section className="tm-choice entry-card" aria-labelledby="entry-date-title">
+            <h2 id="entry-date-title">{ko ? '직접 선택' : 'Any date'}</h2>
             <p>{ko ? '시작할 날짜를 고르세요.' : 'Pick the day and go straight there.'}</p>
-            <p className="tm-date-display">{displayDate}</p>
+            <p className="tm-date-display" aria-hidden="true">{displayDate}</p>
             <div className="tm-choice-actions">
               <label>{ko ? '시작일' : 'Start date'}
                 <input type="date" min={first} max={last} value={date} onChange={e => setChosenDate(e.target.value)} />
@@ -50,11 +72,13 @@ export function Welcome({ showGuide }) {
               <LinkButton to={`${base}/new?date=${date}`} primary>{ko ? '이 날짜로 시작' : 'Start on this date'}</LinkButton>
             </div>
           </section>
-          <section className="tm-choice">
-            <h2>{ko ? '랜덤 시작' : 'Random'}</h2>
+          <section className="tm-choice entry-card" aria-labelledby="entry-random-title">
+            <h2 id="entry-random-title">{ko ? '랜덤 시작' : 'Random'}</h2>
             <p>{ko ? '게임을 시작하면 날짜를 알려드려요.' : 'The date is revealed when you start.'}</p>
             <p className="tm-date-display tm-dim" aria-hidden="true">??/??/????</p>
-            <LinkButton to={`${base}/new?random=1`}>{ko ? '랜덤으로 시작' : 'Try my luck'}</LinkButton>
+            <div className="tm-choice-actions">
+              <LinkButton to={`${base}/new?random=1`}>{ko ? '랜덤으로 시작' : 'Try my luck'}</LinkButton>
+            </div>
           </section>
         </div>
         {playableEras.length > 0 && <section className="tm-eras">
@@ -68,11 +92,27 @@ export function Welcome({ showGuide }) {
             </li>)}
           </ul>
         </section>}
-        <div className="tm-actions">
-          <Link to={`${base}/daily`}>{ko ? '오늘의 도전' : 'Daily challenge'}</Link>
-          <Link to={`${base}/games`}>{ko ? '저장된 게임' : 'Saved games'}</Link>
-        </div>
       </>}
+      <div className="entry-links">
+        <div className={playable ? 'entry-account' : 'entry-card entry-availability'}>
+          {!playable && (windowsUnavailable ? <Wait lang={lang} error={windowsQuery.error} retry={retryWindows} /> : <>
+            <h2>{t('entry.noPeriods')}</h2>
+            <p>{t('entry.noPeriodsDetail')}</p>
+          </>)}
+          <div className={playable ? undefined : 'entry-resume'}>
+            {!playable && <p>{t('entry.resume')}</p>}
+            <Link to={accountPath} className={playable ? 'entry-nav-link'
+              : windowsUnavailable ? 'tm-button' : 'tm-button tm-primary'}>{accountLabel}</Link>
+          </div>
+        </div>
+        <nav className="entry-nav" aria-label={t('common.mainNavigation')}>
+          <Link to={`${base}/games`}>{t('entry.historicalSaves')}</Link>
+          <Link to={`${base}/records`}>{ko ? '기록' : 'Records'}</Link>
+          <Link to={`${base}/daily`}>{ko ? '오늘의 도전' : 'Daily challenge'}</Link>
+          <Link to={`${base}/settings`}>{ko ? '설정' : 'Settings'}</Link>
+        </nav>
+      </div>
+    </div>
   </>
 }
 

@@ -8,7 +8,7 @@ test('plays the historical guest loop and restores the run on reload', async ({ 
   await page.goto('/')
   await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible()
   await page.getByRole('button', { name: 'Close guide' }).click()
-  await expect(page.locator('#tm-main')).toBeFocused()
+  await expect(page.getByRole('main')).toBeFocused()
   await page.getByRole('link', { name: 'Start on this date' }).click()
   await expect(page).toHaveURL(/\/time-machine\/new/)
   await page.getByRole('button', { name: 'Start the game' }).click()
@@ -30,6 +30,63 @@ test('plays the historical guest loop and restores the run on reload', async ({ 
   expect(commands.map(command => command.body.kind)).toEqual(['buy', 'advance', 'finish'])
   expect(new Set(commands.map(command => command.key)).size).toBe(3)
 })
+
+async function delayOpeningWindows(page) {
+  await installHistoricalFixture(page)
+  let releaseWindows
+  const windowsReady = new Promise(resolve => { releaseWindows = resolve })
+  await page.route('**/historical-games/windows', async route => {
+    await windowsReady
+    await route.fallback()
+  })
+  return releaseWindows
+}
+
+test('returns to the same guide button when the opening becomes playable', async ({ page }) => {
+  const releaseWindows = await delayOpeningWindows(page)
+  await page.goto('/time-machine')
+  const guide = page.getByRole('button', { name: 'How to play', exact: true })
+  try {
+    await guide.click()
+    const dialog = page.getByRole('dialog', { name: 'How to play' })
+    await expect(dialog).toBeVisible()
+    releaseWindows()
+    await expect(page.locator('.tm-start-grid')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Close guide' }).click()
+    await expect(guide).toBeFocused()
+  } finally {
+    releaseWindows()
+  }
+})
+
+for (const name of ['Log In', 'Time Machine saves']) {
+  test(`keeps ${name} in view as periods load and restores opening focus on Back`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 600 })
+    const releaseWindows = await delayOpeningWindows(page)
+    try {
+      await page.goto('/time-machine')
+      const link = page.getByRole('link', { name, exact: true })
+      await link.focus()
+      releaseWindows()
+      const start = page.getByRole('link', { name: 'Start on this date' })
+      await expect(start).toBeVisible()
+      await expect(link).toBeFocused()
+      await expect(link).toBeInViewport()
+      await page.getByRole('link', { name: 'Skip to main content' }).focus()
+      await page.keyboard.press('Enter')
+      await expect(page).toHaveURL(/#entry-main$/)
+      await expect(page.getByRole('main')).toBeFocused()
+      await start.click()
+      await expect(page.getByRole('heading', { name: 'Start your fund' })).toBeVisible()
+      await page.goBack()
+      await expect(page).toHaveURL(/#entry-main$/)
+      await expect(start).toBeVisible()
+      await expect(page.getByRole('main')).toBeFocused()
+    } finally {
+      releaseWindows()
+    }
+  })
+}
 
 test('reflows enlarged records and renders the self-hosted font', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 })

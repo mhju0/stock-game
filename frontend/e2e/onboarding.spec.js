@@ -1,41 +1,132 @@
 import { expect, test } from '@playwright/test'
 
-test('gives immediate sign-in feedback and explains a slow server wake-up', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('lang', 'en'))
-  let finishLogin
-  const responseReady = new Promise((resolve) => { finishLogin = resolve })
-  await page.route('**/auth/login', async (route) => {
-    if (route.request().method() === 'OPTIONS') {
+for (const method of ['button', 'Enter']) {
+  test(`gives immediate sign-in feedback and explains a slow server wake-up via ${method}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: method === 'Enter' ? 250 : 400 })
+    await page.addInitScript(() => localStorage.setItem('lang', 'en'))
+    let finishLogin
+    const responseReady = new Promise((resolve) => { finishLogin = resolve })
+    await page.route('**/auth/login', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({
+          headers: {
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Methods': 'POST',
+            'Access-Control-Allow-Headers': 'content-type',
+          },
+        })
+        return
+      }
+      await responseReady
       await route.fulfill({
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'POST',
-          'Access-Control-Allow-Headers': 'content-type',
-        },
+        status: 401,
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        json: { detail: 'Invalid username or password' },
       })
-      return
-    }
-    await responseReady
-    await route.fulfill({
-      status: 401,
-      headers: { 'Access-Control-Allow-Origin': '*' },
-      json: { detail: 'Invalid username or password' },
     })
+    await page.goto('/login')
+    await page.getByLabel('Username').fill('sample-user')
+    const password = page.getByLabel('Password')
+    await password.fill('wrong-password')
+    if (method === 'Enter') await password.press('Enter')
+    else await page.getByRole('button', { name: 'Log In' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Signing in' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Signing in…' })).toBeDisabled()
+    await expect(page.locator('.auth-loading-track span')).toHaveCSS('animation-name', 'auth-loading-sweep')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(page.locator('.auth-loading-track span')).toHaveCSS('animation-name', 'none')
+    await expect(page.getByRole('status').filter({ hasText: 'The server may be waking up' })).toBeInViewport()
+    finishLogin()
+    await expect(page.getByRole('alert')).toHaveText('Invalid username or password.')
+    await expect(page.getByRole('alert')).toBeInViewport()
+    if (method === 'Enter') {
+      await expect(password).toBeFocused()
+      await expect(password).toBeInViewport()
+    }
+    await expect(page.getByRole('button', { name: 'Log In' })).toBeEnabled()
+    await expect(page.locator('.auth-loading')).toHaveCount(0)
   })
-  await page.goto('/login')
-  await page.getByLabel('Username').fill('sample-user')
-  await page.getByLabel('Password').fill('wrong-password')
-  await page.getByRole('button', { name: 'Log In' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Signing in' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Signing in…' })).toBeDisabled()
-  await expect(page.locator('.auth-loading-track span')).toHaveCSS('animation-name', 'auth-loading-sweep')
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(page.locator('.auth-loading-track span')).toHaveCSS('animation-name', 'none')
-  await expect(page.getByRole('status').filter({ hasText: 'The server may be waking up' })).toBeVisible()
-  finishLogin()
-  await expect(page.getByRole('alert')).toHaveText('Invalid username or password.')
-  await expect(page.getByRole('button', { name: 'Log In' })).toBeEnabled()
-  await expect(page.locator('.auth-loading')).toHaveCount(0)
+}
+
+for (const flow of ['login', 'register', 'demo maintenance']) {
+  test(`leaving ${flow} ignores a late success response`, async ({ page }) => {
+    const demo = flow === 'demo maintenance'
+    const action = demo ? 'login' : flow
+    await page.addInitScript(() => {
+      localStorage.setItem('lang', 'en')
+      localStorage.setItem('stockGameHistoricalGuideSeen', '1')
+    })
+    await page.route('**/historical-games/windows', route => route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      json: { windows: [] },
+    }))
+    let release
+    const ready = new Promise(resolve => { release = resolve })
+    await page.route(`**/auth/${action}`, async route => {
+      const headers = {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'POST',
+        'Access-Control-Allow-Headers': 'content-type',
+      }
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+      await ready
+      return route.fulfill({ headers, json: { access_token: 'fixture-only' } })
+    })
+    await page.goto(demo ? '/login/?mode=demo-maintenance' : `/${action}`)
+    await page.getByLabel('Username', { exact: true }).fill('fixture-user')
+    await page.getByLabel('Password', { exact: true }).fill('FixturePass123')
+    if (action === 'register') await page.getByLabel('Confirm Password', { exact: true }).fill('FixturePass123')
+    const request = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith(`/auth/${action}`))
+    try {
+      await page.locator('.auth-submit').click()
+      await request
+      await page.getByRole('link', { name: demo ? 'Go to standard sign-in' : 'Stock Time Machine' }).click()
+      await expect(page.getByRole('heading', { name: demo ? 'Welcome back' : 'No playable periods yet' })).toBeVisible()
+      if (demo) await expect(page.locator('.auth-submit')).toBeEnabled()
+      const response = page.waitForResponse(res => res.request().method() === 'POST' && res.url().endsWith(`/auth/${action}`))
+      release()
+      await (await response).finished()
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      expect(await page.evaluate(() => localStorage.getItem('stockGameToken'))).toBeNull()
+      await expect(page).toHaveURL(demo ? '/login' : '/time-machine')
+    } finally {
+      release()
+    }
+  })
+}
+
+test('keeps keyboard focus visible when sign-in feedback arrives elsewhere', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 400 })
+  await page.addInitScript(() => localStorage.setItem('lang', 'en'))
+  let release
+  const ready = new Promise(resolve => { release = resolve })
+  await page.route('**/auth/login', async route => {
+    const headers = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'POST',
+      'Access-Control-Allow-Headers': 'content-type',
+    }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    await ready
+    return route.fulfill({ status: 401, headers, json: { detail: 'Invalid username or password' } })
+  })
+  try {
+    await page.goto('/login')
+    await page.getByLabel('Username', { exact: true }).fill('fixture-user')
+    await page.getByLabel('Password', { exact: true }).fill('wrong-password')
+    await page.locator('.auth-submit').click()
+    const language = page.getByRole('button', { name: '한국어', exact: true })
+    await language.focus()
+    await expect(page.getByRole('status').filter({ hasText: 'The server may be waking up' })).toBeVisible()
+    await expect(language).toBeFocused()
+    await expect(language).toBeInViewport()
+    release()
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(language).toBeFocused()
+    await expect(language).toBeInViewport()
+  } finally {
+    release()
+  }
 })
 
 test('registers and manages a saved legacy game through the public authentication flow', async ({ page }) => {

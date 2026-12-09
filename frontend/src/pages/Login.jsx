@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 import { apiPost } from '../api'
 import { setToken } from '../auth'
-import AuthShell from '../components/AuthShell'
+import AuthShell, { AuthError } from '../components/AuthShell'
+import { useAuthFeedbackScroll } from '../components/useAuthFeedbackScroll'
 
 function Login() {
   const { t } = useTranslation()
@@ -15,6 +16,10 @@ function Login() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [coldStart, setColdStart] = useState(false)
+  const feedback = useRef(null)
+  const origin = useRef(null)
+  const status = loading ? t(coldStart ? 'auth.coldStartHint' : 'auth.signingIn') : ''
+  useAuthFeedbackScroll(feedback, status, origin)
 
   // Render free tier spins down; the first request can take tens of seconds.
   // After a short delay show a hint so the app doesn't look broken.
@@ -27,6 +32,9 @@ function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (loading) return
+    const form = e.currentTarget
+    const formPath = window.location.pathname
+    origin.current = document.activeElement
     setError('')
     if (!username.trim() || !password) {
       setError(t('auth.fillAllFields'))
@@ -36,6 +44,7 @@ function Login() {
     setColdStart(false)
     const body = { username: username.trim(), password }
     const data = await apiPost('/auth/login', manageDemo ? { ...body, manage_demo: true } : body, setError)
+    if (!form.isConnected || window.location.pathname !== formPath) return
     if (data && data.access_token) {
       setToken(data.access_token)
       window.location.href = fromTimeMachine ? '/time-machine/settings' : '/games'
@@ -57,37 +66,31 @@ function Login() {
       )}
     >
       <form onSubmit={handleSubmit} className="auth-form">
-        <div>
-          <label htmlFor="login-username" className="form-label">{t('auth.username')}</label>
-          <input id="login-username" className="input" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" placeholder={t('auth.username')} autoFocus />
+        <div className="auth-field">
+          <label htmlFor="login-username">{t('auth.username')}</label>
+          <input id="login-username" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" />
         </div>
-        <div>
-          <label htmlFor="login-password" className="form-label">{t('auth.password')}</label>
-          <input id="login-password" className="input" type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" placeholder={t('auth.password')} />
+        <div className="auth-field">
+          <label htmlFor="login-password">{t('auth.password')}</label>
+          <input id="login-password" type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" />
+          {error && <AuthError origin={origin}>{error}</AuthError>}
+          <div role="status" className="auth-status">
+            {loading && <div ref={feedback} className="auth-loading">
+              <div className="auth-loading-track" aria-hidden="true"><span /></div>
+              <p>{status}</p>
+            </div>}
+          </div>
         </div>
 
-        {error && <p className="auth-error" role="alert">{error}</p>}
-
-        <button type="submit" className="btn btn-primary auth-submit" disabled={loading}>
+        <button type="submit" className="tm-button tm-primary auth-submit" disabled={loading}>
           {t(loading ? 'auth.signingIn' : 'auth.login')}
         </button>
       </form>
-      <div role="status" aria-live="polite">
-        {loading && (
-          <div className="auth-loading">
-            <div className="auth-loading-track" aria-hidden="true"><span /></div>
-            <p className="auth-cold-start">{t(coldStart ? 'auth.coldStartHint' : 'auth.signingIn')}</p>
-          </div>
-        )}
-      </div>
       {!manageDemo && <div className="auth-demo-note">
-        <span className="status-dot status-dot-active" />
-        <div>
-          <div>{t('auth.demoAccount')}</div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 12, rowGap: 4 }}>
-            <span style={{ whiteSpace: 'nowrap' }}>{t('auth.username')}: demo</span>
-            <span style={{ whiteSpace: 'nowrap' }}>{t('auth.password')}: demo1234</span>
-          </div>
+        <p><strong>{t('auth.demoAccount')}</strong></p>
+        <div className="auth-demo-credentials">
+          <span>{t('auth.username')}: demo</span>
+          <span>{t('auth.password')}: demo1234</span>
         </div>
       </div>}
     </AuthShell>

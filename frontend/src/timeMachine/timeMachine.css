@@ -202,7 +202,6 @@
   font-weight: 820;
 }
 .tm-choice-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: .5rem; }
-.tm-choice > a { align-self: end; margin-top: auto; }
 .tm-eras { display: grid; gap: .6rem; margin-top: 1.65rem; }
 .tm-eras > .tm-list { border: 1px solid var(--tm-line); border-radius: var(--tm-radius); background: var(--tm-panel); }
 .tm-era-row { display: grid; grid-template-columns: minmax(3rem, .18fr) minmax(0, 1fr) auto; align-items: center; min-height: 3.5rem; gap: .75rem; padding: .55rem 1rem; text-decoration: none; }

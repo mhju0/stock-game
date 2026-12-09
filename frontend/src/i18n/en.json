@@ -260,6 +260,18 @@
     "referenceAsOf": "Reference snapshot from {{date}} {{zone}}",
     "marketCap": "Market cap {{value}}"
   },
+  "entry": {
+    "name": "Stock Time Machine",
+    "introductionTitle": "Invest in a past market",
+    "chooseStart": "When do you want to start?",
+    "introduction": "Run a fund with virtual cash and compare your returns with the S&P 500.",
+    "guide": "How to play",
+    "noPeriods": "No playable periods yet",
+    "noPeriodsDetail": "Periods open after we verify market data rights and trading-day coverage.",
+    "resume": "Saved account games are still available.",
+    "accountGames": "Open account games",
+    "historicalSaves": "Time Machine saves"
+  },
   "auth": {
     "signingIn": "Signing in…",
     "demoReadOnlyTitle": "Read-only demo",
@@ -276,7 +288,7 @@
     "password": "Password",
     "confirmPassword": "Confirm Password",
     "loginTitle": "Welcome back",
-    "loginSubtitle": "Continue a challenge or review what your last decisions taught you.",
+    "loginSubtitle": "Pick up a saved game or review your past results.",
     "registerTitle": "Start practicing",
     "registerSubtitle": "Create an account and start your first paper-trading game.",
     "noAccount": "Don't have an account?",
@@ -289,17 +301,7 @@
     "demoHint": "Demo account — username: demo · password: demo1234",
     "demoAccount": "Read-only demo account",
     "invalidCredentials": "Invalid username or password.",
-    "usernameTaken": "This username is already taken.",
-    "showcaseEyebrow": "Paper trading, made purposeful",
-    "showcaseTitle": "Practice the market\nKeep the lesson",
-    "showcaseKicker": "Virtual cash, real market data",
-    "showcaseBody": "Run focused investing challenges across US and Korean equities, then compare your choices with the market.",
-    "showcaseGameTitle": "Independent games",
-    "showcaseGameBody": "Test a strategy without overwriting your history.",
-    "showcaseBenchmarkTitle": "Benchmark comparison",
-    "showcaseBenchmarkBody": "Compare returns with the S&P 500 and KOSPI.",
-    "showcaseReviewTitle": "Reviewable results",
-    "showcaseReviewBody": "Ended games stay as a record of your decisions."
+    "usernameTaken": "This username is already taken."
   },
   "game": {
     "title": "Current Game",

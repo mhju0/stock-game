@@ -260,6 +260,18 @@
     "referenceAsOf": "참고용 순위 · {{date}} {{zone}} 기준",
     "marketCap": "시가총액 {{value}}"
   },
+  "entry": {
+    "name": "주식 타임머신",
+    "introductionTitle": "과거 시장에 투자해 보세요",
+    "chooseStart": "언제부터 시작해 볼까요?",
+    "introduction": "가상 자금으로 과거 시장에서 펀드를 운용하고 S&P 500과 수익률을 비교해 보세요.",
+    "guide": "게임 방법",
+    "noPeriods": "플레이 가능한 기간이 아직 없습니다",
+    "noPeriodsDetail": "시장 데이터의 이용 권한과 거래일을 확인한 기간부터 열립니다.",
+    "resume": "계정에 저장한 게임은 계속 이용할 수 있어요.",
+    "accountGames": "계정 게임 열기",
+    "historicalSaves": "타임머신 저장 게임"
+  },
   "auth": {
     "signingIn": "로그인 중…",
     "demoReadOnlyTitle": "읽기 전용 데모",
@@ -276,7 +288,7 @@
     "password": "비밀번호",
     "confirmPassword": "비밀번호 확인",
     "loginTitle": "다시 오신 것을 환영해요",
-    "loginSubtitle": "진행 중인 게임을 이어 하거나 지난 결과를 돌아보세요.",
+    "loginSubtitle": "저장한 게임을 이어 하거나 지난 결과를 확인해 보세요.",
     "registerTitle": "연습을 시작하세요",
     "registerSubtitle": "계정을 만들고 첫 모의투자 게임을 시작하세요.",
     "noAccount": "계정이 없으신가요?",
@@ -289,17 +301,7 @@
     "demoHint": "데모 계정 — 아이디: demo · 비밀번호: demo1234",
     "demoAccount": "읽기 전용 데모 계정",
     "invalidCredentials": "아이디 또는 비밀번호가 올바르지 않아요.",
-    "usernameTaken": "이미 사용 중인 아이디예요.",
-    "showcaseEyebrow": "목적이 있는 모의투자",
-    "showcaseTitle": "시장을 연습하고\n배움을 남기세요",
-    "showcaseKicker": "가상 자금, 실제 시장 데이터",
-    "showcaseBody": "미국과 한국 주식으로 기간을 정해 투자해 보고, 내 선택을 시장과 비교하세요.",
-    "showcaseGameTitle": "게임별 독립 기록",
-    "showcaseGameBody": "기존 기록을 덮어쓰지 않고 전략을 시험하세요.",
-    "showcaseBenchmarkTitle": "벤치마크 비교",
-    "showcaseBenchmarkBody": "S&P 500과 KOSPI 대비 수익률을 확인하세요.",
-    "showcaseReviewTitle": "다시 보는 결과",
-    "showcaseReviewBody": "종료된 게임은 선택의 기록으로 남아요."
+    "usernameTaken": "이미 사용 중인 아이디예요."
   },
   "game": {
     "title": "현재 게임",

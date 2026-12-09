@@ -4,9 +4,15 @@ The Round 7 t-desk7 prototype sets the visual direction. Use 주식 타임머신
 
 ## Navigation
 
-Welcome offers a date, a random start, and named eras supported by promoted data. List eras from newest to oldest. Setup keeps fund name, market, starting cash and the start decision visible. Duration and God Mode belong under Advanced options. The first-visit guide opens in English and offers 한국어로 보기. Closing it returns keyboard focus to the launch control, or to the main region after an automatic opening.
+Welcome offers a date, a random start, and named eras supported by promoted data. List eras from newest to oldest. When no periods qualify, introduce the game, explain when periods open, and make access to saved account games the primary action. Keep Time Machine saves available from the opening navigation. Setup keeps fund name, market, starting cash and the start decision visible. Duration and God Mode belong under Advanced options. The first-visit guide opens in English and offers 한국어로 보기. Closing it returns keyboard focus to the launch control, or to the main region after an automatic opening.
 
 On desktop, use the Ink sidebar to move between the dashboard, market, portfolio, records, games, daily challenge and settings. On phones use a bottom tab bar and keep the current date and clock actions near the top of the run. Use **Games** for the English tab. Existing live sessions remain accessible from the account games link and their established URLs. Historical setup offers historical play only.
+
+## Opening and sign-in
+
+Use the same Stock Time Machine wordmark, Pretendard and Ink colors on Welcome, Sign In and Register. Align the brand and page content to one gutter. Keep theme and language together in the header and let the controls wrap into a second row when needed. The brand returns to Welcome.
+
+On desktop, the introduction and task card share a top edge. Stack them in reading order on narrow screens. In the playable state, align the date and random cards' titles, date readouts, inner padding and action baselines. Give the date choice the filled button. In sign-in, use persistent labels, align the fields with the filled submit button, and place the read-only demo credentials below the form. Keep loading, slow-server and error feedback beside the form. Preserve focus as periods load. Let the first keyboard focus reach the navigation on direct load and focus the main region on in-app navigation or return.
 
 ## Typography and color
 
