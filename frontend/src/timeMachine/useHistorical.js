@@ -26,7 +26,7 @@ export function useHistoricalRead(path) {
   })
 }
 
-export function useHistoricalCommand(game) {
+export function useHistoricalCommand(game, onSuccess) {
   const queryClient = useQueryClient()
   const last = useRef(null)
   return useMutation({
@@ -42,6 +42,9 @@ export function useHistoricalCommand(game) {
       last.current = null
       return result
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['time-machine'] }),
+    onSuccess: (result) => {
+      onSuccess?.(result)
+      return queryClient.invalidateQueries({ queryKey: ['time-machine'] })
+    },
   })
 }

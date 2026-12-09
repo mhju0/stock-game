@@ -251,7 +251,7 @@ export function Stock({ order = false }) {
 function Order({ game, lang, asset, close, holding }) {
   const ko = lang === 'ko'
   const navigate = useNavigate()
-  const mutation = useHistoricalCommand(game)
+  const mutation = useHistoricalCommand(game, () => navigate(runPath(game.id, 'portfolio')))
   const [kind, setKind] = useState('buy')
   const [quantity, setQuantity] = useState('1')
   const buy = kind === 'buy'
@@ -259,7 +259,7 @@ function Order({ game, lang, asset, close, holding }) {
     event.preventDefault()
     mutation.mutate({
       kind, symbol: asset.symbol, venue: asset.venue, quantity: Number(quantity),
-    }, { onSuccess: () => navigate(runPath(game.id, 'portfolio')) })
+    })
   }
   return <>
     <Heading title={ko ? '주문' : 'Order'} subtitle={asset.name} />
