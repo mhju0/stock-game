@@ -24,7 +24,15 @@ storage = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(storage)
 
 
-def migrate(conn: Connection, apply: bool) -> None:
+def session_table_drift(conn: Connection, table) -> list[str]:
+    drift = storage.table_drift(conn, table)
+    for key in inspect(conn).get_foreign_keys(table.name):
+        if key["referred_table"] == "users" and key["options"].get("ondelete") != "CASCADE":
+            drift.append(f"{table.name} account deletion does not cascade")
+    return drift
+
+
+def migrate(conn: Connection, apply: bool, roles: tuple[str, ...] = storage.API_ROLES) -> None:
     inspector = inspect(conn)
     prerequisites = ("users", "playable_windows")
     missing = [name for name in prerequisites if not inspector.has_table(name)]
@@ -32,7 +40,7 @@ def migrate(conn: Connection, apply: bool) -> None:
         raise SystemExit(f"missing prerequisites: {', '.join(missing)}; nothing was written")
     tables = historical_session_metadata.sorted_tables
     present = [table for table in tables if inspector.has_table(table.name)]
-    drift = [problem for table in present for problem in storage.table_drift(conn, table)]
+    drift = [problem for table in present for problem in session_table_drift(conn, table)]
     if drift:
         raise SystemExit("historical session schema drift; nothing was written:\n" + "\n".join(drift))
 
@@ -48,15 +56,15 @@ def migrate(conn: Connection, apply: bool) -> None:
 
     if conn.dialect.name == "postgresql":
         names = tuple(table.name for table in tables)
-        for statement in storage.hardening_statements(conn, tables=names):
+        for statement in storage.hardening_statements(conn, roles, tables=names):
             if apply:
                 conn.exec_driver_sql(statement)
             print(f"[{'applied' if apply else 'pending'}] {statement}")
-        if apply and storage.hardening_statements(conn, tables=names):
+        if apply and storage.hardening_statements(conn, roles, tables=names):
             raise SystemExit("historical session access hardening incomplete; nothing was committed")
 
     if apply:
-        drift = [problem for table in tables for problem in storage.table_drift(conn, table)]
+        drift = [problem for table in tables for problem in session_table_drift(conn, table)]
         if drift:
             raise SystemExit("historical session schema drift; nothing was committed:\n" + "\n".join(drift))
 

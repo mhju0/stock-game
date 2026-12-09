@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -18,6 +18,10 @@ if DATABASE_URL.startswith("postgres://"):
 if DATABASE_URL.startswith("sqlite"):
     # check_same_thread is a SQLite-only flag; invalid on Postgres.
     engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+
+    @event.listens_for(engine, "connect")
+    def enforce_sqlite_foreign_keys(connection, _record):
+        connection.execute("PRAGMA foreign_keys=ON")
 else:
     # Long-lived web process behind the session pooler: keep a small pool and
     # verify connections before use so recycled/dead pooled conns don't surface

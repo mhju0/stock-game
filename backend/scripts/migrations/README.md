@@ -103,3 +103,5 @@ wall-clock dates of existing games and reference a pinned playable window.
 The tables are outside app startup metadata. Existing users, live sessions,
 holdings, transactions and snapshots receive no writes. New tables use
 PostgreSQL RLS and revoke direct grants to PUBLIC and the Supabase API roles.
+Account deletion cascades to that account’s historical saves and claimed guest
+receipts. The application enables SQLite foreign-key checks on its connections.

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 import pytest
-from sqlalchemy import create_engine, inspect, select, text
+from sqlalchemy import create_engine, event, inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -16,6 +16,7 @@ from app.historical_session_models import (
 )
 from app.history_ingestion_models import playable_windows
 from app.models import User
+from app.routes.users import delete_user
 from app.services.historical_session_service import (
     HistoricalOwner, get_historical_guest, get_owned_historical_session, guest_credential_digest,
 )
@@ -43,18 +44,22 @@ def prepare(engine):
         ))
 
 
-def apply(engine):
+def apply(engine, roles=migration.storage.API_ROLES):
     with engine.begin() as conn:
-        migration.migrate(conn, False)
+        migration.migrate(conn, False, roles=roles)
         assert not set(HISTORICAL_SESSION_TABLES) & set(inspect(conn).get_table_names())
     for apply_changes in (True, True, False):
         with engine.begin() as conn:
-            migration.migrate(conn, apply_changes)
+            migration.migrate(conn, apply_changes, roles=roles)
 
 
 @pytest.fixture
 def engine(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'stock_game.db'}")
+    @event.listens_for(engine, "connect")
+    def enable_foreign_keys(connection, _record):
+        connection.execute("PRAGMA foreign_keys=ON")
+
     prepare(engine)
     apply(engine)
     yield engine
@@ -126,14 +131,39 @@ def test_invalid_sessions_are_rejected(engine, changes):
 
 
 def test_postgres_repeatable_hardened_and_keeps_legacy_rows(pg_schema):
-    engine, schema, _ = pg_schema
+    engine, schema, roles = pg_schema
     prepare(engine)
-    apply(engine)
+    apply(engine, roles)
     assert_legacy_rows(engine)
     with engine.connect() as conn:
-        assert migration.storage.hardening_statements(conn, tables=HISTORICAL_SESSION_TABLES) == []
+        assert migration.storage.hardening_statements(conn, roles, tables=HISTORICAL_SESSION_TABLES) == []
         for table in HISTORICAL_SESSION_TABLES:
             assert conn.execute(text(
                 "SELECT relrowsecurity FROM pg_class WHERE oid = CAST(:name AS regclass)"
             ), {"name": f"{schema}.{table}"}).scalar_one()
         assert not conn.execute(select(historical_game_sessions)).all()
+
+
+@pytest.mark.parametrize("changes", [{"user_id": 91}, {"guest_id": 91}, {"user_id": 1, "dataset_version": 91}])
+def test_sqlite_rejects_orphaned_historical_saves(engine, changes):
+    with pytest.raises(IntegrityError, match="FOREIGN KEY"), engine.begin() as conn:
+        add_window(conn)
+        conn.execute(historical_game_sessions.insert().values(**game_values(**changes)))
+
+
+def test_postgres_account_deletion_cascades_historical_saves(pg_schema):
+    engine, _, roles = pg_schema
+    prepare(engine)
+    apply(engine, roles)
+    with engine.begin() as conn:
+        add_window(conn)
+        conn.execute(historical_guests.insert().values(
+            id=1, credential_digest=guest_credential_digest("claimed"), claimed_user_id=1,
+        ))
+        conn.execute(historical_game_sessions.insert().values(**game_values(id=1, user_id=1)))
+        conn.execute(historical_game_sessions.insert().values(**game_values(id=2, user_id=2)))
+    with Session(engine) as db:
+        owner = db.get(User, 1)
+        assert delete_user(1, db, owner) == {"status": "success"}
+        assert db.execute(select(historical_game_sessions.c.id)).scalars().all() == [2]
+        assert not db.execute(select(historical_guests)).all()
