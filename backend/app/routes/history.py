@@ -52,6 +52,7 @@ def universe(
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 40,
     search: Annotated[str, Query(max_length=80)] = "",
+    prices: bool = False,
 ):
     response.headers["Cache-Control"] = "private, no-store"
     session = get_owned_historical_session(db, owner, session_id)
@@ -59,9 +60,11 @@ def universe(
     query = search.strip().casefold()
     rows = [row for row in market.universe() if
             not query or query in row["symbol"].casefold() or query in row["name"].casefold()]
+    page = rows[offset:offset + limit]
+    quotes = market.quotes(page) if prices else {}
     return {
         "as_of": market.label_date(market.day),
-        "items": [market.public_asset(row) for row in rows[offset:offset + limit]],
+        "items": [{**market.public_asset(row), **quotes.get(row["instrument_id"], {})} for row in page],
         "total": len(rows),
     }
 

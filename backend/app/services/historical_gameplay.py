@@ -167,7 +167,7 @@ def command_history(db, game_id):
                       .order_by(COMMANDS.c.id)).mappings().all()
 
 
-def active_data(market):
+def active_data(market, *, include_movers=True):
     game = market.session
     receipts = command_history(market.db, game["id"])
     past = [json.loads(row["receipt"]) for row in receipts if row["kind"] in {"buy", "sell"}]
@@ -185,7 +185,18 @@ def active_data(market):
         {"date": market.label_date(row["sim_date"]), **json.loads(row["receipt"])}
         for row in receipts if row["kind"] == "advance"
     ]
+    movers = []
+    if include_movers:
+        universe = market.universe()
+        quotes = market.quotes(universe)
+        movers = [{**market.public_asset(asset), **quotes[asset["instrument_id"]]} for asset in universe
+                  if quotes.get(asset["instrument_id"], {}).get("change") not in (None, 0)]
+        movers.sort(key=lambda row: row["change"], reverse=True)
     return {
+        "movers": {
+            "up": [row for row in movers if row["change"] > 0][:3],
+            "down": [row for row in reversed(movers) if row["change"] < 0][:3],
+        },
         "holdings": holdings, "trades": trades, "value": value,
         "performance": performance, "points": points,
     }
@@ -327,7 +338,7 @@ def execute(db, owner, game_id, command, key):
                 raise HTTPException(status_code=409, detail="God Mode cannot be enabled during a blind run")
             changes, receipt = {"god_mode": command.enabled, "god_used": game["god_used"] or command.enabled}, {}
         elif command.kind == "finish":
-            stats = active_data(replace(market, session={**game, "status": "completed"}))
+            stats = active_data(replace(market, session={**game, "status": "completed"}), include_movers=False)
             result = {**stats["performance"], "points": stats["points"]}
             changes, receipt = {
                 "completed_at": datetime.now(timezone.utc), "status": "completed", "result": packed(result),

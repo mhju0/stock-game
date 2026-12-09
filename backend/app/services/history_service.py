@@ -128,6 +128,31 @@ class HistoricalMarket:
             key=lambda row: row.bar_date,
         )
 
+    def quotes(self, assets):
+        if not assets:
+            return {}
+        first = self.day - timedelta(days=10)
+        rows = self.known(
+            price_bars, price_bars.c.instrument_id.in_({asset["instrument_id"] for asset in assets}),
+            price_bars.c.bar_date.between(first, self.day),
+            price_bars.c.provider.in_({entry.provider for entry in self.spec.prices}),
+            key=("instrument_id", "bar_date"),
+        )
+        closes = {}
+        for row in sorted(rows, key=lambda row: row.bar_date):
+            if any(entry.provider == row.provider and entry.covers(row.bar_date) for entry in self.spec.prices):
+                points = closes.setdefault(row.instrument_id, [])
+                points.append(row)
+        result = {}
+        for asset in assets:
+            points = closes.get(asset["instrument_id"], ())
+            if not points:
+                continue
+            current = points[-1]
+            change = float(current.close / points[-2].close - 1) if len(points) >= 2 and current.bar_date == self.day else None
+            result[asset["instrument_id"]] = {"close": current.close, "change": change}
+        return result
+
     def benchmark_bars(self, start: date):
         identifier = self.spec.benchmark["security_id"]
         instrument_id = self.db.execute(select(instrument_identifiers.c.instrument_id).where(

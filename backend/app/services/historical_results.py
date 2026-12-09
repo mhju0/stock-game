@@ -44,9 +44,9 @@ def benchmark(market):
     return next((row for row in market.benchmark_bars(floor) if row.bar_date == day), None)
 
 
-def mark(market, position):
+def mark(market, position, universe):
     instrument_id = position["instrument_id"]
-    if not any(row["instrument_id"] == instrument_id for row in market.universe()):
+    if instrument_id not in universe:
         return None
     venue = position["venue"]
     floor = max(market.spec.start, market.day - timedelta(days=15))
@@ -70,7 +70,7 @@ def valuation(market):
     position_items = []
     universe = {row["instrument_id"]: row for row in market.universe()}
     for position in positions(market):
-        row = mark(market, position)
+        row = mark(market, position, universe)
         value = position["quantity"] * row.close if row is not None else None
         converted = convert(value, position["currency"], base, rate) if value is not None else None
         frozen = convert(value, position["currency"], base, start_rate) if value is not None else None
