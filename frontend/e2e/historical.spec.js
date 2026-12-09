@@ -71,3 +71,23 @@ test('two tabs share the first guest credential', async ({ page, context }) => {
   expect(guestCreations).toBe(1)
   await another.close()
 })
+
+test('historical setup bounds currency and duration and keeps the cash presets', async ({ page }) => {
+  await installHistoricalFixture(page)
+  await page.goto('/games/new')
+  await expect(page).toHaveURL(/\/time-machine\/new$/)
+  const cash = page.getByLabel('Starting cash')
+  for (const value of ['-1', '1.5', '999999', '1000000001']) {
+    await cash.fill(value)
+    expect(await cash.evaluate(input => input.validity.valid)).toBe(false)
+  }
+  await page.getByRole('button', { name: '₩1,000,000', exact: true }).click()
+  await expect(cash).toHaveValue('1000000')
+  expect(await cash.evaluate(input => input.validity.valid)).toBe(true)
+  await page.getByText('Advanced options').click()
+  const duration = page.getByLabel('Run length in days')
+  for (const value of ['-1', '2.5', '3651']) {
+    await duration.fill(value)
+    expect(await duration.evaluate(input => input.validity.valid)).toBe(false)
+  }
+})

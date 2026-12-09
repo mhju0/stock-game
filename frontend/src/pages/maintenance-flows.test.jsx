@@ -428,27 +428,12 @@ describe('maintenance flow regressions', () => {
     await waitFor(() => expect(apiFetch.mock.calls.filter(([path]) => path.includes('/history')).length).toBeGreaterThan(before))
   })
 
-  it.each(['-1', '1.5', '1e3', '1,23', '1000000000001'])('blocks invalid custom starting amount %s without silently changing it', (value) => {
-    renderPage(() => <Games startSetup />)
-    fireEvent.click(screen.getByText('games.customAmount'))
-    fireEvent.change(screen.getByRole('textbox', { name: 'games.customAmountLabel' }), { target: { value } })
-    expect(screen.getByRole('button', { name: 'games.startGame' }).disabled).toBe(true)
+  it('routes new funds from the legacy game list to historical setup', () => {
+    state.sessions = [{ id: 101, title: 'Active', status: 'active', start_date: '2026-08-01', end_date: '2026-08-31' }]
+    renderPage(Games)
+    const link = screen.getByRole('link', { name: 'games.create' })
+    expect(link.getAttribute('href')).toBe('/time-machine/new')
     expect(state.create).not.toHaveBeenCalled()
-  })
-
-  it.each(['-1', '1.5', '3651'])('blocks invalid custom duration %s', (value) => {
-    renderPage(() => <Games startSetup />)
-    fireEvent.click(screen.getByText('games.customDuration'))
-    fireEvent.change(screen.getByRole('textbox', { name: 'games.customDurationLabel' }), { target: { value } })
-    expect(screen.getByRole('button', { name: 'games.startGame' }).disabled).toBe(true)
-  })
-
-  it('preserves grouped integer amounts and existing setup presets', () => {
-    renderPage(() => <Games startSetup />)
-    expect(screen.getByRole('button', { name: 'games.startGame' }).disabled).toBe(false)
-    fireEvent.click(screen.getByText('games.customAmount'))
-    fireEvent.change(screen.getByRole('textbox', { name: 'games.customAmountLabel' }), { target: { value: '1,000,000' } })
-    expect(screen.getByRole('button', { name: 'games.startGame' }).disabled).toBe(false)
   })
 
   it.each([['Portfolio', Portfolio], ['Dashboard', Dashboard], ['Analytics', Analytics]])('offers only supported working holding sorts in %s', (_name, Page) => {
