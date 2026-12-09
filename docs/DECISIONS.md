@@ -1200,7 +1200,8 @@ history and display permission the game needs. Neither source qualifies for
 production promotion under the available terms. Start the Korean qualification
 with KRX archival equity data and the 1997 sample when the rights and dated
 coverage are supplied. [FSC catalog](https://www.data.go.kr/data/15094808/openapi.do) ·
-[KRX coverage](https://openapi.krx.co.kr/contents/OPP/INFO/service/OPPINFO004.cmd)
+[KRX coverage](https://openapi.krx.co.kr/contents/OPP/INFO/service/OPPINFO004.cmd) ·
+[KRX Data Marketplace — 일별 매매정보 and 시장조치내역](https://data.krx.co.kr/contents/MDC/DATA/datasale/index.cmd?prodType=ST&viewNm=dataProdList)
 
 FRED publishes the S&P 500 as a daily, price-only series with a limited rolling
 history and an explicit third-party copyright notice. The public S&P DJI
@@ -1214,7 +1215,7 @@ game-display/scoring rights are a separate dependency.
 [FRED SP500](https://fred.stlouisfed.org/series/SP500) ·
 [S&P licensing](https://www.spglobal.com/spdji/en/about-us/data-index-licensing/) ·
 [Sharadar coverage](https://data.nasdaq.com/databases/SEP/documentation) ·
-[CRSP](https://www.crsp.org/research/crsp-us-stock-databases/)
+[Morningstar CRSP US Stock Databases](https://indexes.morningstar.com/research-data-products/crsp-us-stock-databases)
 
 DEXKOUS is the Federal Reserve H.10 New York noon buying rate. The public
 December 2026 download contains 5,641 non-missing observations from
@@ -1222,13 +1223,33 @@ December 2026 download contains 5,641 non-missing observations from
 documents observations, without historical release vintages. Record the
 retrieval time as the verified availability timestamp during backfill.
 Qualify historical publication timestamps before making these rows eligible
-for an as-of window. Keep any subsequent rates subject to the separately
-verified daily-close rule. [DEXKOUS](https://fred.stlouisfed.org/series/DEXKOUS) ·
-[H.10 release](https://www.federalreserve.gov/releases/h10/)
+for an as-of window. The Board's 1997 archive identifies weekly release dates
+and includes dated KRW observations. Use the first release that contains each
+value when assessing availability and carry for the Korean pilot. Keep any
+subsequent rates subject to the separately verified daily-close rule.
+[DEXKOUS](https://fred.stlouisfed.org/series/DEXKOUS) ·
+[H.10 release](https://www.federalreserve.gov/releases/h10/) ·
+[1997 archive](https://www.federalreserve.gov/releases/h10/1997.htm)
+
+The Ministry of Economy and Finance publishes a one-time CSV of 15:30
+USD/KRW closes starting in September 2021. Its catalog lists unrestricted
+use. It is a candidate for the covered dates after its last date and release
+timing are verified. It leaves the December 2003 through August 2021 gap.
+The Bank of Korea public snapshot also describes Seoul interbank closing
+rates, with free redistribution limited to noncommercial use under the
+snapshot's terms. It was not approved as a production source.
+[Ministry FX catalog](https://www.data.go.kr/data/15105540/fileData.do) ·
+[Bank of Korea snapshot guidelines](https://snapshot.bok.or.kr/guideline)
 
 The entry screen shows an explicit empty state while there are no promoted
 windows and keeps a route into existing live saves. Synthetic fixture
 coverage supports local and CI testing only. Yahoo stays a prototype source.
+
+Production H.10 backfill batch 1 committed all 5,641 observations from the download
+and matched every row in the check-only rerun. The 1997 Korean crisis and
+2000 U.S. dot-com coverage probes returned zero passing runs. The production
+historical tables contain no rights-cleared listings, prices, market calendars
+or S&P 500 benchmark observations. Launch v2.0.0 with zero promoted windows.
 
 ## 2026-12-09 — God Mode cash and date tools
 
@@ -1239,4 +1260,6 @@ reverse when rewinding the clock. Retain the exact share ratio so a round
 trip across a split preserves quantity. A sell-all order can liquidate a
 fractional position. A cash override invalidates the frozen-FX
 counterfactual. These commands share the existing version and idempotency
-boundary. A run that used God Mode stays out of ranked records.
+boundary. The cash and date fields stay disabled while a God Mode command
+is pending so a completed save cannot clear the next edit. A run that used
+God Mode stays out of ranked records.
