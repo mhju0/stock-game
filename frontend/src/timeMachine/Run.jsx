@@ -276,7 +276,7 @@ function Order({ game, lang, asset, close, holding }) {
           <label className="tm-sell"><input type="radio" name="side" checked={!buy} onChange={() => setKind('sell')} />{ko ? '매도' : 'Sell'}</label>
         </fieldset>
         <label>{ko ? '주식 수' : 'Number of shares'}
-          <input type="number" value={closeAll ? Number(holding?.quantity) : quantity} onChange={event => setQuantity(event.target.value)}
+          <input type="number" value={closeAll ? orderQuantity : quantity} onChange={event => setQuantity(event.target.value)}
             disabled={closeAll} inputMode="numeric" min="1" max={buy ? 1000000 : Math.max(1, Math.floor(Number(holding?.quantity || 0)))} required />
         </label>
         {!buy && Number(holding?.quantity) > 0 && <label className="tm-checkbox">
@@ -286,7 +286,7 @@ function Order({ game, lang, asset, close, holding }) {
         <dl className="tm-metrics">
           <div><dt>{ko ? '종가' : 'Close'}</dt><dd>{money(close?.close, asset.currency, lang)}</dd></div>
           <div><dt>{ko ? '예상 주문 금액' : 'Estimated total'}</dt>
-            <dd>{money(close ? Number(close.close) * Number(quantity) : null, asset.currency, lang)}</dd></div>
+            <dd>{money(close ? Number(close.close) * orderQuantity : null, asset.currency, lang)}</dd></div>
           <div><dt>{ko ? '펀드 현금' : 'Fund cash'}</dt><dd>{money(game.cash, game.currency, lang)}</dd></div>
         </dl>
       </Panel>
