@@ -62,6 +62,9 @@ export async function installHistoricalFixture(page, { lang = 'en', theme = 'lig
       if (body.kind === 'advance') run = { ...run, elapsed_days: 1, date: '1997-11-04',
         points: [{ date: '1997-11-04', value: 10_001_000 }] }
       if (body.kind === 'finish') run = { ...run, status: 'completed', result: performance }
+      if (body.kind === 'god') run = { ...run, god_mode: body.enabled, god_used: true }
+      if (body.kind === 'god-cash') run = { ...run, cash: Number(body.cash) }
+      if (body.kind === 'god-jump') run = { ...run, date: body.date }
       run = { ...run, version: run.version + 1 }
       return reply(run)
     }

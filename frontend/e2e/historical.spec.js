@@ -91,3 +91,19 @@ test('historical setup bounds currency and duration and keeps the cash presets',
     expect(await duration.evaluate(input => input.validity.valid)).toBe(false)
   }
 })
+
+test('mobile God Mode needs confirmation and exposes cash and date tools', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const commands = await installHistoricalFixture(page)
+  await page.goto('/time-machine/games/23')
+  await page.getByRole('link', { name: 'God Mode', exact: true }).click()
+  await page.getByRole('button', { name: 'Enable God Mode' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Enable God Mode' }).click()
+  await page.getByRole('spinbutton', { name: 'Fund cash (KRW)' }).fill('25000000')
+  await page.getByRole('button', { name: 'Apply cash' }).click()
+  await expect(page.getByRole('spinbutton', { name: 'Fund cash (KRW)' })).toHaveValue('25000000')
+  await page.getByLabel('Destination date').fill('1997-11-11')
+  await page.getByRole('button', { name: 'Jump', exact: true }).click()
+  await expect(page.locator('.tm-clockbar strong')).toHaveText('Nov 11, 1997')
+  expect(commands.map(command => command.body.kind)).toEqual(['god', 'god-cash', 'god-jump'])
+})
