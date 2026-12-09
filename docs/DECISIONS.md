@@ -1223,9 +1223,13 @@ December 2026 download contains 5,641 non-missing observations from
 documents observations, without historical release vintages. Record the
 retrieval time as the verified availability timestamp during backfill.
 Qualify historical publication timestamps before making these rows eligible
-for an as-of window. Keep any subsequent rates subject to the separately
-verified daily-close rule. [DEXKOUS](https://fred.stlouisfed.org/series/DEXKOUS) ·
-[H.10 release](https://www.federalreserve.gov/releases/h10/)
+for an as-of window. The Board's 1997 archive identifies weekly release dates
+and includes dated KRW observations. Use the first release that contains each
+value when assessing availability and carry for the Korean pilot. Keep any
+subsequent rates subject to the separately verified daily-close rule.
+[DEXKOUS](https://fred.stlouisfed.org/series/DEXKOUS) ·
+[H.10 release](https://www.federalreserve.gov/releases/h10/) ·
+[1997 archive](https://www.federalreserve.gov/releases/h10/1997.htm)
 
 The entry screen shows an explicit empty state while there are no promoted
 windows and keeps a route into existing live saves. Synthetic fixture
