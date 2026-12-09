@@ -29,10 +29,35 @@ export function Welcome({ showGuide }) {
   const accountPath = signedIn ? '/games' : '/login'
   const accountLabel = t(signedIn ? 'entry.accountGames' : 'auth.login')
   const opening = useRef(null)
+  const visibleFocus = useRef(null)
+  useLayoutEffect(() => {
+    function rememberVisibleFocus() {
+      const focused = document.activeElement
+      const bounds = focused?.getBoundingClientRect()
+      visibleFocus.current = bounds && opening.current?.contains(focused) && bounds.top >= 0 && bounds.bottom <= window.innerHeight
+        ? focused
+        : null
+    }
+
+    document.addEventListener('focusin', rememberVisibleFocus)
+    window.addEventListener('scroll', rememberVisibleFocus, { passive: true })
+    window.addEventListener('resize', rememberVisibleFocus)
+    rememberVisibleFocus()
+    return () => {
+      document.removeEventListener('focusin', rememberVisibleFocus)
+      window.removeEventListener('scroll', rememberVisibleFocus)
+      window.removeEventListener('resize', rememberVisibleFocus)
+    }
+  }, [])
+
   useLayoutEffect(() => {
     const focused = document.activeElement
-    if (opening.current?.contains(focused)) focused.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [playable, windowsQuery.status])
+    if (!focused || visibleFocus.current !== focused) return
+    const bounds = focused.getBoundingClientRect()
+    if (bounds.top < 0 || bounds.bottom > window.innerHeight) {
+      focused.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }, [windowsQuery.data, windowsQuery.status])
 
   async function retryWindows(event) {
     const trigger = event.currentTarget
