@@ -40,3 +40,16 @@ venv/bin/python scripts/migrations/004_revoke_api_role_grants.py --apply  # writ
 ```
 
 It reads the database URL the same way as 002. It does nothing on SQLite or on a PostgreSQL database without those roles, and a rerun skips what is already revoked. Run it as the table owner. The application works with or without these grants, so there is no deployment order. It was applied to production on 2026-11-14 after a backup.
+
+## 005 · Historical price storage
+
+`005_history_storage.py` creates five tables from `app/history_models.py`. Instruments have stable IDs. Ticker records tie a venue, ticker and name to an instrument for an effective date range with an exclusive end. Raw daily bars require a close and allow missing open, high, low and volume. FX rates are quote currency units per base currency unit. Split events store the ratio of new shares to old shares. Each observation records its provider, revision and availability time. PostgreSQL stores prices and rates as fixed-precision decimals. SQLite development databases may round values differently.
+
+```bash
+venv/bin/python scripts/migrations/005_history_storage.py          # check-only
+venv/bin/python scripts/migrations/005_history_storage.py --apply  # write
+```
+
+It reads the database URL the same way as 002 and works on a new or an existing SQLite or PostgreSQL database. App startup has separate metadata. Run this script explicitly in every environment that needs historical storage. A rerun skips existing tables and checks their columns, primary keys, expected index definitions, named checks, and foreign-key targets. Resolve reported drift before applying.
+
+On PostgreSQL it enables row-level security on the new tables and revokes direct grants to `PUBLIC`, `anon`, and `authenticated` on the new tables and their ID sequences. Run as the table owner after taking a backup. For an app rollback, leave the additive tables in place. If a database restore is needed, restore the pre-migration backup. Production application requires a separate approval.
