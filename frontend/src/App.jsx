@@ -160,6 +160,11 @@ function AppLayout() {
   const closeMobileMore = (event) => {
     event.currentTarget.closest("details")?.removeAttribute("open");
   };
+  const revealMobileMore = ({ currentTarget: details }) => {
+    if (details.open && getComputedStyle(details.closest("nav")).position === "static") {
+      details.querySelector(".mobile-more-link")?.scrollIntoView({ block: "nearest" });
+    }
+  };
   const mobileMoreItems = [primaryNav[4], ...secondaryNav];
   const mobileMoreActive = mobileMoreItems.some(
     (item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`),
@@ -263,7 +268,7 @@ function AppLayout() {
               <span>{item.label}</span>
             </NavLink>
           ))}
-          <details className="mobile-more">
+          <details className="mobile-more" onToggle={revealMobileMore}>
             <summary className={`mobile-tab ${mobileMoreActive ? "active" : ""}`}>
               <NavGlyph name="more" />
               <span>{t("nav.more")}</span>

@@ -406,10 +406,13 @@ test('keeps the authenticated shell usable on a narrow screen', async ({ page },
 
   await page.setViewportSize({ width: 320, height: 220 })
   const more = page.locator('.mobile-more > summary')
+  const menu = page.locator('.mobile-more-menu')
+  await more.click()
+  await expect(menu.getByRole('link', { name: 'Analysis' })).toBeInViewport()
+  await more.click()
   await more.focus()
   await expect(more).toBeFocused()
   await page.keyboard.press('Enter')
-  const menu = page.locator('.mobile-more-menu')
   for (const name of ['Analysis', 'Watchlist', 'Market', 'FX Exchange', 'Transactions']) {
     await page.keyboard.press('Tab')
     const link = menu.getByRole('link', { name, exact: true })
