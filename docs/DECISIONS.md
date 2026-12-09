@@ -1057,3 +1057,108 @@ cap over its price) times the current price, so buybacks or new issues since the
 are not reflected, and companies outside the reference list cannot enter the ranking until
 the reference is updated. If any company's chart quote is still missing after one retry,
 the API keeps the reference list.
+
+## 2026-12-07 — Stock Time Machine onboarding and setup (Rounds 5–6)
+
+Open with “언제부터 시작해 볼까요?” and offer any eligible date or a random date.
+Show eras newest first everywhere. An era takes two taps to start. Random picks
+the date and reveals it on arrival unless the player chooses Blind Mode. In
+Blind Mode, the result reveals the date at the end of the run. The welcome screen leads directly to play because trying the
+game is the first decision a new player needs to make.
+
+Call setup “내 펀드 만들기” and default to numbered names such as “Fund 1”.
+Ask for name, start, market and starting cash. Support custom starting amounts
+of ₩1 million–₩1 billion or $1,000–$1 million. Keep duration, difficulty and
+God Mode under advanced options. Use KRW for Korea and offer a base currency
+choice for US and mixed games where data supports it. This keeps the common
+setup short and makes the comparison currency explicit.
+
+The first-visit guide defaults to English, offers “한국어로 보기”, and remains
+available as How to Play. Use green for gains and red for losses in English,
+and red for gains and blue for losses in Korean. Keep signs and text labels
+in both languages so the meaning is available independently of color.
+
+## 2026-12-07 — Stock Time Machine identity and visual direction (Round 7)
+
+Use 주식 타임머신 / Stock Time Machine and Pretendard. Carry forward the Ink
+palette and the Settings theme switch. Use locale-specific gain and loss
+colors for the player's result and neutral ink for the benchmark marks.
+Keep the result poster on light paper in both themes with an era-colored band.
+This makes the player's result easy to pick out while the comparison and
+shareable poster keep their own visual roles.
+
+## 2026-12-07 — Same-period scoring and results (Round 7)
+
+Replace medals with three independent stars. Award one each for preserving
+starting capital, meeting the 7%-a-year pace, and strictly beating an S&P 500
+price-index buy-and-hold over the same window. Count only ended, eligible
+games with at least one trade. Enabling God Mode at any point permanently
+disqualifies that run from stars and Records totals. Live games earn no stars.
+Show active star pace in Play and completed eligible totals in Records. Lead
+the result with the number
+of trading days and the fund and S&P 500 returns over that period. Show
+annualized figures for runs of at least a year. KOSPI remains an optional
+reference for Korean games. This keeps every score tied to the actual run.
+
+## 2026-12-07 — Price-only simulation and historical FX (Round 7)
+
+Use daily prices without dividends, trade fees, conversion fees or tax.
+Compare KRW games with the same S&P 500 holding converted using daily USD/KRW.
+Use the daily close where available and the Federal Reserve H.10 noon buying
+rate before December 2003, from 1981-04-13. Label the measure and use the
+labeled USD benchmark only for verified windows explicitly approved for
+that basis. Missing required FX makes the comparison unavailable.
+Show the effect of FX by comparing the actual result with the same trades at
+the frozen starting rate, alongside the S&P 500 return in USD and game
+currency. This makes currency effects visible without introducing fees.
+[Official H.10 daily series](https://fred.stlouisfed.org/data/DEXKOUS)
+
+## 2026-12-07 — Historical coverage and v2 rollout (Round 7)
+
+The approved prototype covers 24 US stocks across its full history. The
+S&P 500 and some US stocks reach back to 1980, with US scenarios for the 1980 rate cycle, the 1987 crash and the 1995 boom.
+Its Korea and mixed calendar starts in 2000, and KRW-based US play starts on
+1981-04-13. These windows reflect the prototype's available data.
+
+Keep Yahoo as the prototype source. Use KRX-origin Korean history, Federal
+Reserve FX history and licensed US market data in production. Ship the
+historical game as v2.0.0 with play available before account creation. Exclude
+live play from the first Stock Time Machine release. This gives visitors a
+game they can try immediately and leaves historical scoring on reproducible
+data.
+
+## 2026-12-08 — Extend verified Korean history before 2000 (Phase 4 plan)
+
+Use licensed KRX archival data as the primary source and use the 1997 IMF
+crisis window to verify the first pre-2000 scenario. Seek the earliest usable
+Korean daily equity history, targeting 1980 because FnGuide publishes stock
+price and corporate-action coverage from that year. Consider an enterprise
+FnGuide agreement for years the KRX archive cannot supply. The playable
+start date follows verified, contiguous coverage of the point-in-time
+universe and all data required for the selected market and currency. This
+keeps the widest defensible range without promising dates based on a
+catalog listing alone.
+[KRX historical stock fields](https://data.krx.co.kr/contents/MDC/MDI/outerLoader/index.cmd?screenId=MDCSTAT015) ·
+[FnGuide coverage](https://help-dataguide.fnguide.com/ko/articles/%EC%A0%9C%EA%B3%B5-%EB%8D%B0%EC%9D%B4%ED%84%B0-%EC%95%88%EB%82%B4-5c5347da)
+
+## 2026-12-08 — Historical screens, guest saves, and legacy games (Phase 4)
+
+Historical Dashboard opens Play, Trade/Search moves into Market, and
+Transactions move into Portfolio. Historical orders use FX available by the
+simulated fill time, with the currency impact shown in Portfolio and Result. Historical Market
+uses listings available on the simulation date and uses aliases in Blind
+Mode. Historical play omits the standalone Exchange and Watchlist screens.
+Play, Portfolio, Result and Records cover historical performance. The live
+Market remains accessible through the legacy experience. These routes give
+each part of a historical run a predictable place.
+
+Guests can resume an isolated server-side save in the same browser and
+explicitly transfer their runs when signing in or registering. Existing games
+and saved results stay accessible under the same account with their original
+rules. New games use the historical simulator. This gives guests a useful
+first run and preserves the history of existing accounts.
+
+Select the paid US source after verifying coverage and public display
+rights for both equities and the S&P 500. Use synthetic fixtures for the
+approved price and FX storage PR on disposable databases so the schema can
+be verified ahead of vendor selection.
