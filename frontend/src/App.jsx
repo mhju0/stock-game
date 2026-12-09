@@ -161,9 +161,12 @@ function AppLayout() {
     event.currentTarget.closest("details")?.removeAttribute("open");
   };
   const revealMobileMore = ({ currentTarget: details }) => {
-    if (details.open && getComputedStyle(details.closest("nav")).position === "static") {
-      details.querySelector(".mobile-more-link")?.scrollIntoView({ block: "nearest" });
-    }
+    if (!details.open || getComputedStyle(details.closest("nav")).position !== "static") return;
+    const menu = details.querySelector(".mobile-more-menu");
+    const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement);
+    const availableHeight = window.innerHeight - parseFloat(scrollPaddingTop) - parseFloat(scrollPaddingBottom);
+    const target = menu.offsetHeight <= availableHeight ? menu : menu.firstElementChild;
+    target?.scrollIntoView({ block: "nearest" });
   };
   const mobileMoreItems = [primaryNav[4], ...secondaryNav];
   const mobileMoreActive = mobileMoreItems.some(
