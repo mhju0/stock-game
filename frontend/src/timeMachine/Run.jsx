@@ -214,7 +214,8 @@ function useStock(game, future = false) {
 export function Stock({ order = false }) {
   const { game, lang } = useOutletContext()
   const ko = lang === 'ko'
-  const [future, setFuture] = useState(false)
+  const [params] = useSearchParams()
+  const [future, setFuture] = useState(params.get('future') === '1')
   const query = useStock(game, !order && Boolean(game.god_mode && future))
   if (query.isPending || query.isError) return <>
     <Wait lang={lang} error={query.error} retry={query.refetch} />
@@ -373,18 +374,78 @@ export function Result() {
 export function God() {
   const { game, lang } = useOutletContext()
   const ko = lang === 'ko'
-  const mutation = useHistoricalCommand(game)
+  const [cash, setCash] = useState(null)
+  const [date, setDate] = useState(null)
+  const [confirm, setConfirm] = useState(false)
+  const trigger = useRef(null)
+  const mutation = useHistoricalCommand(game, () => {
+    setCash(null)
+    setDate(null)
+  })
+  function closeConfirm() {
+    setConfirm(false)
+    trigger.current?.focus()
+  }
   return <>
     <Heading title="God Mode" />
-    <Panel title={ko ? '미래 가격 보기' : 'Explore future prices'}>
+    <Panel title={ko ? '게임 설정' : 'Run settings'}>
       <p>{ko ? '한 번 켜면 이 게임은 별과 기록 집계에서 제외됩니다.'
         : 'Turning on God Mode permanently disqualifies this run from stars and Records totals.'}</p>
       {game.blind ? <p>{ko ? '블라인드 게임에서는 사용할 수 없습니다.' : 'Unavailable in Blind Mode.'}</p>
-        : <button type="button" className="tm-button" aria-pressed={game.god_mode}
-          disabled={mutation.isPending} onClick={() => mutation.mutate({ kind: 'god', enabled: !game.god_mode })}>
+        : <button type="button" ref={trigger} className="tm-button" aria-pressed={game.god_mode}
+          disabled={mutation.isPending} onClick={() => {
+            if (game.god_mode) mutation.mutate({ kind: 'god', enabled: false })
+            else setConfirm(true)
+          }}>
           {game.god_mode ? (ko ? 'God Mode 끄기' : 'Disable God Mode') : (ko ? 'God Mode 켜기' : 'Enable God Mode')}
         </button>}
       <Failure lang={lang} error={mutation.error} />
+      {mutation.isSuccess && <p role="status">{ko ? '변경 내용을 저장했습니다.' : 'Changes saved.'}</p>}
     </Panel>
+    {game.god_mode && <div className="tm-run-grid tm-tools-grid">
+      <Panel title={ko ? '현금 바꾸기' : 'Edit cash'}>
+        <form className="tm-tool-form" onSubmit={event => {
+          event.preventDefault()
+          mutation.mutate({ kind: 'god-cash', cash: cash ?? game.cash })
+        }}>
+          <label>{ko ? '펀드 현금' : 'Fund cash'} ({game.currency})
+            <input type="number" min="0" max="1000000000000" step="0.01" required
+              value={cash ?? Number(game.cash)} onChange={event => setCash(event.target.value)} />
+          </label>
+          <button className="tm-button" disabled={mutation.isPending}>{ko ? '현금 적용' : 'Apply cash'}</button>
+        </form>
+      </Panel>
+      <Panel title={ko ? '날짜 이동' : 'Jump to a date'}>
+        <form className="tm-tool-form" onSubmit={event => {
+          event.preventDefault()
+          mutation.mutate({ kind: 'god-jump', date: date || game.date })
+        }}>
+          <label>{ko ? '이동 날짜' : 'Destination date'}
+            <input type="date" min={game.start} max={game.end}
+              value={date ?? game.date} onChange={event => setDate(event.target.value)} required />
+          </label>
+          <p>{ko ? '이전 날짜로 이동해도 체결 내역은 유지됩니다.' : 'Rewinding keeps your filled orders.'}</p>
+          <button className="tm-button" disabled={mutation.isPending}>{ko ? '이동' : 'Jump'}</button>
+        </form>
+      </Panel>
+      <Panel title={ko ? '미래 가격 보기' : 'Future prices'}>
+        <p>{ko ? '시장에서 종목을 고르면 미래 종가를 볼 수 있습니다.'
+          : 'Choose a stock in Market to see its future closing prices.'}</p>
+        <LinkButton to={runPath(game.id, 'market')}>{ko ? '시장 열기' : 'Open Market'}</LinkButton>
+      </Panel>
+    </div>}
+    {confirm && <Modal title={ko ? 'God Mode를 켤까요?' : 'Enable God Mode?'}
+      id="tm-god-title" close={closeConfirm}>
+      <p>{ko ? '이 게임의 별과 기록 집계가 영구히 해제됩니다.'
+        : 'This game will be permanently excluded from stars and Records totals.'}</p>
+      <Failure lang={lang} error={mutation.error} />
+      <div className="tm-actions">
+        <button type="button" className="tm-button" onClick={closeConfirm} autoFocus>{ko ? '취소' : 'Cancel'}</button>
+        <button type="button" className="tm-button tm-primary" disabled={mutation.isPending}
+          onClick={() => mutation.mutate({ kind: 'god', enabled: true }, { onSuccess: closeConfirm })}>
+          {ko ? 'God Mode 켜기' : 'Enable God Mode'}
+        </button>
+      </div>
+    </Modal>}
   </>
 }

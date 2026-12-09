@@ -219,6 +219,8 @@
 .tm-panel-body { display: grid; min-width: 0; gap: .75rem; padding: .9rem; }
 .tm-run-grid { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; }
 .tm-run-grid > * { min-width: 0; }
+.tm-tools-grid { margin-top: .75rem; }
+.tm-tool-form { display: grid; gap: .65rem; }
 .time-machine .tm-same { line-height: 1.35; font-size: 1.2rem; }
 .tm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
 .tm-actions > a:not(.tm-button) { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 675; }

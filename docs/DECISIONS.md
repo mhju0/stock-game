@@ -1229,3 +1229,12 @@ verified daily-close rule. [DEXKOUS](https://fred.stlouisfed.org/series/DEXKOUS)
 The entry screen shows an explicit empty state while there are no promoted
 windows and keeps a route into existing live saves. Synthetic fixture
 coverage supports local and CI testing only. Yahoo stays a prototype source.
+
+## 2026-12-09 — God Mode cash and date tools
+
+Server-authorized God Mode can change cash or move to another trading date
+within the run. Rewinding preserves executed orders and their receipts and
+clears sampled chart values after the new date. Split factors are applied in
+reverse when rewinding the clock. A cash override invalidates the frozen-FX
+counterfactual. These commands share the existing version and idempotency
+boundary. A run that used God Mode stays out of ranked records.
