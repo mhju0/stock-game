@@ -17,6 +17,19 @@ function windowLabel(window, lang) {
   return `${names[window.market] || window.market} · ${window.currency}`
 }
 
+function focusVisibility(element) {
+  const bounds = element.getBoundingClientRect()
+  const viewport = window.visualViewport
+  const top = viewport?.offsetTop ?? 0
+  const left = viewport?.offsetLeft ?? 0
+  const bottom = top + (viewport?.height ?? window.innerHeight)
+  const right = left + (viewport?.width ?? window.innerWidth)
+  return {
+    visible: bounds.bottom > top && bounds.top < bottom && bounds.right > left && bounds.left < right,
+    fullyVisible: bounds.top >= top && bounds.bottom <= bottom && bounds.left >= left && bounds.right <= right,
+  }
+}
+
 export function Welcome({ showGuide }) {
   const { t } = useTranslation()
   const lang = useLanguage()
@@ -33,28 +46,31 @@ export function Welcome({ showGuide }) {
   useLayoutEffect(() => {
     function rememberVisibleFocus() {
       const focused = document.activeElement
-      const bounds = focused?.getBoundingClientRect()
-      visibleFocus.current = bounds && opening.current?.contains(focused) && bounds.top >= 0 && bounds.bottom <= window.innerHeight
+      visibleFocus.current = focused && opening.current?.contains(focused) && focusVisibility(focused).visible
         ? focused
         : null
     }
 
+    const viewport = window.visualViewport
     document.addEventListener('focusin', rememberVisibleFocus)
     window.addEventListener('scroll', rememberVisibleFocus, { passive: true })
     window.addEventListener('resize', rememberVisibleFocus)
+    viewport?.addEventListener('scroll', rememberVisibleFocus)
+    viewport?.addEventListener('resize', rememberVisibleFocus)
     rememberVisibleFocus()
     return () => {
       document.removeEventListener('focusin', rememberVisibleFocus)
       window.removeEventListener('scroll', rememberVisibleFocus)
       window.removeEventListener('resize', rememberVisibleFocus)
+      viewport?.removeEventListener('scroll', rememberVisibleFocus)
+      viewport?.removeEventListener('resize', rememberVisibleFocus)
     }
   }, [])
 
   useLayoutEffect(() => {
     const focused = document.activeElement
     if (!focused || visibleFocus.current !== focused) return
-    const bounds = focused.getBoundingClientRect()
-    if (bounds.top < 0 || bounds.bottom > window.innerHeight) {
+    if (!focusVisibility(focused).fullyVisible) {
       focused.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
   }, [windowsQuery.data, windowsQuery.status])
