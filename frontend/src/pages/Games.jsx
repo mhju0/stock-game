@@ -118,7 +118,7 @@ function GameSessionCard({ session, locale, onOpen, onManage, t }) {
       </div>
 
       <div className="metric-grid game-card-metrics">
-        <div>
+        <div className="game-card-value">
           <div className="metric-label">{t(isPlayable ? 'games.currentValue' : session.valuation_source === 'cash_only_session_balance' ? 'game.cashOnlyValue' : 'game.endingValue')}</div>
           <div className="game-card-metric-value">
             {Number.isFinite(session.current_value_krw) ? formatMoney(session.current_value_krw, 'KRW') : t('common.unavailable')}

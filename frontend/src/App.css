@@ -57,7 +57,6 @@
   --workspace-tabs-height: 4.25rem;
 
   --z-content: 1;
-  --z-header: 30;
   --z-sidebar: 40;
   --z-tabbar: 50;
   --z-overlay: 80;
@@ -2353,13 +2352,10 @@ p,
    MOBILE
    ═══════════════════════════════════════════════ */
 @media (max-width: 1023px) {
-  html:has(.app-shell) { scroll-padding-block: 5rem 6rem; }
+  html:has(.app-shell) { scroll-padding-block: 1rem 6rem; }
   .app-sidebar { display: none; }
   .app-workspace { display: flex; flex-direction: column; margin-left: 0; }
   .mobile-header {
-    position: sticky;
-    top: 0;
-    z-index: var(--z-header);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -2495,11 +2491,6 @@ p,
   .modal-content { width: calc(100% - 24px); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 24px 18px; }
 }
 
-@media (max-width: 1023px) and (max-height: 420px) {
-  html:has(.app-shell) { scroll-padding-top: 1rem; }
-  .mobile-header { position: static; }
-}
-
 @media (max-width: 480px) {
   .portfolio-holding-row {
     display: grid !important;
@@ -2539,7 +2530,11 @@ p,
   .metric-grid:not(.game-card-metrics) { grid-template-columns: 1fr; }
 }
 
-@container (max-width: 19rem) {
+@container (max-width: 22rem) {
+  .game-card-value { grid-column: 1 / -1; }
+}
+
+@container (max-width: 13rem) {
   .game-card-metrics { grid-template-columns: 1fr; }
 }
 

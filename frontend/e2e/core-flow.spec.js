@@ -385,18 +385,26 @@ test('keeps the authenticated shell usable on a narrow screen', async ({ page },
   await page.route('**/game/sessions?include_all=true', route => route.fulfill({
     json: { sessions: [{ ...activeSession, current_value_krw: 1_000_000_000_000 }] },
   }))
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 720 })
+    await page.goto('/games')
+    const amount = page.getByText('₩1,000,000,000,000', { exact: true })
+    await expect(amount).toBeVisible()
+    expect(await amount.evaluate(element => {
+      const text = document.createRange()
+      text.selectNodeContents(element)
+      return text.getClientRects().length
+    })).toBe(1)
+  }
+
   await page.setViewportSize({ width: 320, height: 720 })
-  await page.goto('/games')
-  const amount = page.getByText('₩1,000,000,000,000', { exact: true })
-  await expect(amount).toBeVisible()
-  expect(await amount.evaluate(element => {
-    const text = document.createRange()
-    text.selectNodeContents(element)
-    return text.getClientRects().length
-  })).toBe(1)
+  await page.addStyleTag({ content: 'html { font-size: 200% }' })
+  await page.getByRole('button', { name: 'Continue', exact: true }).focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByRole('button', { name: 'Manage Active Strategy' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Manage Active Strategy' })).toBeInViewport()
 
   await page.setViewportSize({ width: 320, height: 280 })
-  await page.addStyleTag({ content: 'html { font-size: 200% }' })
   await page.getByText('More', { exact: true }).click()
   await expect(page.locator('.mobile-more-menu')).toBeInViewport({ ratio: 1 })
   await expect(page.locator('.mobile-more-menu').getByRole('link', { name: 'Analysis' })).toBeInViewport()
