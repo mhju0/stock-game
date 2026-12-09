@@ -33,17 +33,6 @@ def positions(market):
     ).order_by(historical_positions.c.instrument_id)).mappings().all()
 
 
-def benchmark(market):
-    limit = market.spec.benchmark["max_carry_days"]
-    floor = market.day - timedelta(days=limit)
-    venue = market.spec.benchmark["venue"]
-    day = next((market.day - timedelta(days=offset) for offset in range(limit + 1)
-                if replace(market, day=market.day - timedelta(days=offset)).is_open(venue)), None)
-    if day is None:
-        return None
-    return next((row for row in market.benchmark_bars(floor) if row.bar_date == day), None)
-
-
 def mark(market, position, universe):
     instrument_id = position["instrument_id"]
     if instrument_id not in universe:
@@ -95,7 +84,7 @@ def score(market, *, days, traded):
     start = replace(market, day=game["sim_start"])
     value, frozen, _ = valuation(market)
     actual = float(value / starting_cash - 1) if value is not None else None
-    first, last = benchmark(start), benchmark(market)
+    first, last = start.benchmark_close(), market.benchmark_close()
     usd = float(last.close / first.close - 1) if first and last else None
     comparison = None
     if usd is not None:

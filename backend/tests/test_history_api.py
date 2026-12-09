@@ -72,7 +72,7 @@ def test_listings_and_bars_respect_session_bound(pinned):
     assert data["bars"] and data["benchmark"]
     for series in (data["bars"], data["benchmark"]):
         assert all(point["date"] <= AS_OF.isoformat() and point["close"] != 999999 for point in series)
-    assert data["fx"]["date"] <= AS_OF.isoformat()
+    assert data["fx"]["date"] == AS_OF.isoformat()
 
 
 def test_narrowing_and_god_access(pinned):
@@ -99,6 +99,8 @@ def test_owner_and_blind_boundaries(pinned):
     alias = universe["items"][0]["symbol"]
     detail = pinned.get(f"/history/{alias}?session_id=2", headers=guest).json()
     assert detail["fx"] is None
+    assert detail["benchmark"] == []
+    assert detail["benchmark_close"] is None
     assert all(isinstance(point["date"], int) and point["date"] >= 0 for point in detail["bars"])
     assert pinned.get(f"/history/{alias}?session_id=2&end=1997-11-05", headers=guest).status_code == 422
     assert pinned.get("/history/000001?session_id=2", headers=guest).status_code == 404
