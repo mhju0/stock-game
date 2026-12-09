@@ -1062,8 +1062,8 @@ the API keeps the reference list.
 
 Open with “언제부터 시작해 볼까요?” and offer any eligible date or a random date.
 Show eras newest first everywhere. An era takes two taps to start. Random picks
-the date and reveals it on arrival. Blind play is an explicit option for a
-random start. The welcome screen leads directly to play because trying the
+the date and reveals it on arrival unless the player chooses Blind Mode. In
+Blind Mode, the result reveals the date at the end of the run. The welcome screen leads directly to play because trying the
 game is the first decision a new player needs to make.
 
 Call setup “내 펀드 만들기” and default to numbered names such as “Fund 1”.
@@ -1094,7 +1094,8 @@ starting capital, meeting the 7%-a-year pace, and strictly beating an S&P 500
 price-index buy-and-hold over the same window. Count only ended, eligible
 games with at least one trade. Enabling God Mode at any point permanently
 disqualifies that run from stars and Records totals. Live games earn no stars.
-Show active star pace and totals in Records. Lead the result with the number
+Show active star pace in Play and completed eligible totals in Records. Lead
+the result with the number
 of trading days and the fund and S&P 500 returns over that period. Show
 annualized figures for runs of at least a year. KOSPI remains an optional
 reference for Korean games. This keeps every score tied to the actual run.
@@ -1143,8 +1144,8 @@ catalog listing alone.
 ## 2026-12-08 — Historical screens, guest saves, and legacy games (Phase 4)
 
 Historical Dashboard opens Play, Trade/Search moves into Market, and
-Transactions move into Portfolio. Historical orders use simulated-date FX,
-with the currency impact shown in Portfolio and Result. Historical Market
+Transactions move into Portfolio. Historical orders use FX available by the
+simulated fill time, with the currency impact shown in Portfolio and Result. Historical Market
 uses listings available on the simulation date and uses aliases in Blind
 Mode. Historical play omits the standalone Exchange and Watchlist screens.
 Play, Portfolio, Result and Records cover historical performance. The live
