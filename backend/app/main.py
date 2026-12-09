@@ -181,6 +181,7 @@ def resolve_doc_urls(env) -> dict:
 
 app = FastAPI(
     title="Stock Game API",
+    version="2.0.0",
     lifespan=lifespan,
     **resolve_doc_urls(os.environ),
 )

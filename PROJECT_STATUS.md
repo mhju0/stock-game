@@ -1,5 +1,19 @@
 # Project Status
 
+## Stock Time Machine v2 · 2026-12-09
+
+The v2 candidate adds isolated historical sessions, point-in-time market
+data, server-owned trading and results, and a Korean/English React interface.
+The public release status follows the [GitHub release page](https://github.com/mhju0/stock-game/releases).
+Read the [v2.0.0 release notes](docs/releases/v2.0.0.md) and
+[data admission record](docs/DECISIONS.md#2026-12-09--production-market-data-admission).
+
+- Migrations 005–008 and the browser trade-to-result flow passed against disposable PostgreSQL. The browser run covered Korean and English at 390 px and desktop.
+- The application lists only promoted windows. A production migration requires its own pg_dump manifest, preflight and integrity readback. Data promotion requires verified usage rights and a passing coverage report.
+- Historical snapshots and saved results from the prior product remain available below.
+
+## Prior delivery records
+
 - Last verified: 2026-11-04
 - Latest tagged release: [v1.1.0](https://github.com/mhju0/stock-game/releases/tag/v1.1.0)
 - Latest maintenance delivery: [PR #54](https://github.com/mhju0/stock-game/pull/54), code commit `7b7d551a98a6fdfee90f54940dc96efe5e43bbd8`
