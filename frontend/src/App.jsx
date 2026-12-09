@@ -166,8 +166,10 @@ function AppLayout() {
     const menu = details.querySelector(".mobile-more-menu");
     const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement);
     const availableHeight = window.innerHeight - parseFloat(scrollPaddingTop) - parseFloat(scrollPaddingBottom);
-    const target = details.offsetHeight <= availableHeight ? details
-      : summary.matches(":focus-visible") ? summary : menu.firstElementChild;
+    const keepTriggerVisible = summary.matches(":focus-visible");
+    const preferred = keepTriggerVisible ? details : menu;
+    const fallback = keepTriggerVisible ? summary : menu.firstElementChild;
+    const target = preferred.offsetHeight <= availableHeight ? preferred : fallback;
     target?.scrollIntoView({ block: "nearest" });
   };
   const mobileMoreItems = [primaryNav[4], ...secondaryNav];

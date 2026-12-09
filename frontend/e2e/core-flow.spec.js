@@ -406,7 +406,7 @@ test('keeps the authenticated shell usable on a narrow screen', async ({ page },
 
   const more = page.locator('.mobile-more > summary')
   const menu = page.locator('.mobile-more-menu')
-  await page.setViewportSize({ width: 390, height: 380 })
+  await page.setViewportSize({ width: 390, height: 260 })
   await more.click()
   await expect(menu).toBeInViewport({ ratio: 1 })
   await more.click()
