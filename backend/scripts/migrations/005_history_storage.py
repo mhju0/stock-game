@@ -142,12 +142,14 @@ def _grantees(conn: Connection, relation: str, roles: tuple[str, ...]) -> list[s
     return held
 
 
-def hardening_statements(conn: Connection, roles: tuple[str, ...] = API_ROLES) -> list[str]:
+def hardening_statements(
+    conn: Connection, roles: tuple[str, ...] = API_ROLES, *, tables: tuple[str, ...] = HISTORY_TABLES,
+) -> list[str]:
     """RLS and REVOKE statements still needed on the existing history tables."""
     schema = _quoted(conn, conn.execute(text("SELECT current_schema()")).scalar_one())
     inspector = inspect(conn)
     statements: list[str] = []
-    for table in HISTORY_TABLES:
+    for table in tables:
         if not inspector.has_table(table):
             continue
         qualified = f"{schema}.{_quoted(conn, table)}"

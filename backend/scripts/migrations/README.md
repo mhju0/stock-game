@@ -92,3 +92,14 @@ venv/bin/python scripts/ingest_history.py --database-url URL promote SPEC --repo
 - PostgreSQL serializes writers with an advisory lock. SQLite is for development and relies on `BEGIN IMMEDIATE` for each transaction.
 
 Production backfills, scheduling and promotion require separate approval.
+
+### 007 · Historical game sessions
+
+Run 005 and 006 and confirm that the legacy `users` table exists. Check with
+`venv/bin/python scripts/migrations/007_historical_game_sessions.py`. Apply
+with `--apply` after the production backup and preflight, then run check-only
+again. Historical sessions store simulation dates separately from the
+wall-clock dates of existing games and reference a pinned playable window.
+The tables are outside app startup metadata. Existing users, live sessions,
+holdings, transactions and snapshots receive no writes. New tables use
+PostgreSQL RLS and revoke direct grants to PUBLIC and the Supabase API roles.
