@@ -196,3 +196,14 @@ def test_unranked_god_tools_preserve_fills_and_rewind_the_chart(gameplay):
     assert len(detail["trades"]) == 1
     assert all(point["date"] <= game["start"] for point in detail["points"])
     assert detail["performance"]["stars"] is None
+
+
+def test_same_day_trade_is_eligible_for_independent_stars(gameplay):
+    headers = bearer()
+    game_id = gameplay.post(API, json=setup_body(), headers=headers).json()["id"]
+    order = {"kind": "buy", "symbol": "000001", "quantity": 1, "version": 1}
+    assert send(gameplay, game_id, "first-day-buy", order, headers).status_code == 200
+    finish = {"kind": "finish", "confirm": True, "version": 2}
+    response = send(gameplay, game_id, "first-day-end", finish, headers)
+    assert response.status_code == 200
+    assert response.json()["result"]["checks"] == {"preserved": True, "pace": True, "benchmark": False}

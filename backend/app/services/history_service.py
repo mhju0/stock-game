@@ -260,7 +260,7 @@ def historical_market(
         raise HTTPException(status_code=403, detail="God Mode is required for future history")
     if session["blind"] and session["status"] == "active" and requested_end is not None:
         raise HTTPException(status_code=422, detail="Date filters are unavailable in Blind Mode")
-    ceiling = window["end_date"] if future else session["sim_date"]
+    ceiling = min(window["end_date"], session["sim_end"]) if future else session["sim_date"]
     day = min(requested_end, ceiling) if requested_end else ceiling
     if day < window["start_date"]:
         raise HTTPException(status_code=422, detail="Date is outside the historical dataset")
