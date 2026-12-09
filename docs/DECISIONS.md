@@ -1231,6 +1231,16 @@ subsequent rates subject to the separately verified daily-close rule.
 [H.10 release](https://www.federalreserve.gov/releases/h10/) ·
 [1997 archive](https://www.federalreserve.gov/releases/h10/1997.htm)
 
+The Ministry of Economy and Finance publishes a one-time CSV of 15:30
+USD/KRW closes starting in September 2021. Its catalog lists unrestricted
+use. It is a candidate for the covered dates after its last date and release
+timing are verified. It leaves the December 2003 through August 2021 gap.
+The Bank of Korea public snapshot also describes Seoul interbank closing
+rates, with free redistribution limited to noncommercial use under the
+snapshot's terms. It was not approved as a production source.
+[Ministry FX catalog](https://www.data.go.kr/data/15105540/fileData.do) ·
+[Bank of Korea snapshot guidelines](https://snapshot.bok.or.kr/guideline)
+
 The entry screen shows an explicit empty state while there are no promoted
 windows and keeps a route into existing live saves. Synthetic fixture
 coverage supports local and CI testing only. Yahoo stays a prototype source.
@@ -1244,4 +1254,6 @@ reverse when rewinding the clock. Retain the exact share ratio so a round
 trip across a split preserves quantity. A sell-all order can liquidate a
 fractional position. A cash override invalidates the frozen-FX
 counterfactual. These commands share the existing version and idempotency
-boundary. A run that used God Mode stays out of ranked records.
+boundary. The cash and date fields stay disabled while a God Mode command
+is pending so a completed save cannot clear the next edit. A run that used
+God Mode stays out of ranked records.
