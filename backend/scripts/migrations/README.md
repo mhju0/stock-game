@@ -112,4 +112,7 @@ After 007, check with `venv/bin/python scripts/migrations/008_historical_ledger.
 Run with `--apply` after its own production backup and preflight. Run check-only
 again after applying. Only new position and command tables are created. An
 existing account deletion cascades through that account's historical games to
-their positions and command receipts.
+their positions and command receipts. When the initial ledger schema is already
+present, the check identifies a missing share-ratio column and apply adds that
+nullable column. Historical quantities written by the initial schema remain
+readable from the existing numeric quantity until the next position change.

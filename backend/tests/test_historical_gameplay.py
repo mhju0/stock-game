@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import inspect, select, update
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -230,3 +230,24 @@ def test_god_split_round_trip_and_fractional_liquidation(gameplay, db_engine, re
         response = send(gameplay, game["id"], f"god-split-{seq}", {**action, "version": seq}, auth)
         assert response.status_code == 200, response.json()
     assert gameplay.get(f"{API}/{game['id']}", headers=auth).json()["holdings"] == []
+
+
+def test_initial_ledger_upgrade_preserves_quantity_and_order_retry(gameplay, db_engine):
+    headers = bearer()
+    game = gameplay.post(API, json=setup_body(), headers=headers).json()
+    order = {"kind": "buy", "symbol": "000001", "quantity": 2, "version": 1}
+    original = send(gameplay, game["id"], "first-live-order", order, headers)
+    assert original.status_code == 200
+    with db_engine.begin() as conn:
+        conn.exec_driver_sql("ALTER TABLE historical_positions DROP COLUMN share_ratio")
+        ledger_migration.migrate(conn, False)
+        assert "share_ratio" not in {col["name"] for col in inspect(conn).get_columns("historical_positions")}
+        ledger_migration.migrate(conn, True)
+    with db_engine.begin() as conn:
+        ledger_migration.migrate(conn, False)
+        assert conn.execute(select(historical_positions.c.share_ratio)).scalar_one() is None
+    again = send(gameplay, game["id"], "first-live-order", order, headers)
+    assert again.json() == original.json()
+    detail = gameplay.get(f"{API}/{game['id']}", headers=headers).json()
+    assert float(detail["holdings"][0]["quantity"]) == 2
+    assert len(detail["trades"]) == 1

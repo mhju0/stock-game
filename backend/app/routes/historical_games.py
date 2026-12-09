@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import DEMO_USERNAME, get_current_user
 from app.database import get_db
-from app.historical_ledger_models import ledger_metadata
+from app.historical_ledger_models import historical_positions, ledger_metadata
 from app.historical_session_models import historical_game_sessions
 from app.models import User
 from app.routes.history import get_historical_owner
@@ -120,7 +120,9 @@ def gameplay_available(db):
     if not historical_schema_available(db):
         return False
     inspector = inspect(db.connection())
-    return all(inspector.has_table(name) for name in ledger_metadata.tables)
+    return all(inspector.has_table(name) for name in ledger_metadata.tables) and any(
+        column["name"] == "share_ratio" for column in inspector.get_columns(historical_positions.name)
+    )
 
 
 def require_gameplay(db):

@@ -214,6 +214,10 @@ def share_count(exact):
     return Decimal(exact.numerator) / exact.denominator
 
 
+def position_shares(position):
+    return Fraction(position["share_ratio"] or position["quantity"])
+
+
 def position_values(exact):
     return {"quantity": share_count(exact), "share_ratio": str(exact)}
 
@@ -239,7 +243,7 @@ def trade(market, command):
         raise HTTPException(status_code=409, detail="Exchange rate unavailable at fill time")
     position_filter = (POSITIONS.c.session_id == game["id"], POSITIONS.c.instrument_id == instrument_id)
     holding = db.execute(select(POSITIONS).where(*position_filter)).mappings().first()
-    held = Fraction(holding["share_ratio"]) if holding else Fraction(0)
+    held = position_shares(holding) if holding else Fraction(0)
     cost = holding["cost"] if holding else Decimal(0)
     quantity = held if command.close_all else Fraction(command.quantity)
     if quantity <= 0:
@@ -292,12 +296,12 @@ def apply_splits(market, target):
     splits = market.splits(held, first, last)
     if rewinding:
         splits.reverse()
-    quantities = {instrument_id: Fraction(row["share_ratio"]) for instrument_id, row in held.items()}
+    quantities = {instrument_id: position_shares(row) for instrument_id, row in held.items()}
     for row in splits:
         factor = Fraction(row.numerator, row.denominator)
         quantities[row.instrument_id] *= 1 / factor if rewinding else factor
     for instrument_id, quantity in quantities.items():
-        if quantity != Fraction(held[instrument_id]["share_ratio"]):
+        if quantity != position_shares(held[instrument_id]):
             market.db.execute(update(POSITIONS).where(
                 POSITIONS.c.session_id == game_id, POSITIONS.c.instrument_id == instrument_id,
             ).values(**position_values(quantity)))
@@ -343,7 +347,10 @@ def god_tool(market, command):
 def execute(db, owner, game_id, command, key):
     lock_owner(db, owner)
     game = get_owned_historical_session(db, owner, game_id, for_update=True)
-    digest = hashlib.sha256(packed(command.model_dump()).encode()).hexdigest()
+    payload = command.model_dump()
+    if payload.get("close_all") is False:
+        del payload["close_all"]
+    digest = hashlib.sha256(packed(payload).encode()).hexdigest()
     existing = db.execute(select(COMMANDS.c.request_digest).where(
         COMMANDS.c.session_id == game_id, COMMANDS.c.key == key,
     )).scalar_one_or_none()

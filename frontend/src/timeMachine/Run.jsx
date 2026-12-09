@@ -255,10 +255,12 @@ function Order({ game, lang, asset, close, holding }) {
   const mutation = useHistoricalCommand(game, () => navigate(runPath(game.id, 'portfolio')))
   const [kind, setKind] = useState('buy')
   const [quantity, setQuantity] = useState('1')
+  const [liquidate, setLiquidate] = useState(false)
   const buy = kind === 'buy'
+  const closeAll = !buy && liquidate
+  const orderQuantity = closeAll ? Number(holding?.quantity) : Number(quantity)
   function submit(event) {
     event.preventDefault()
-    const closeAll = !buy && event.nativeEvent.submitter?.value === 'close-all'
     mutation.mutate({
       kind, symbol: asset.symbol, venue: asset.venue,
       ...(closeAll ? { close_all: true } : { quantity: Number(quantity) }),
@@ -274,9 +276,13 @@ function Order({ game, lang, asset, close, holding }) {
           <label className="tm-sell"><input type="radio" name="side" checked={!buy} onChange={() => setKind('sell')} />{ko ? '매도' : 'Sell'}</label>
         </fieldset>
         <label>{ko ? '주식 수' : 'Number of shares'}
-          <input type="number" value={quantity} onChange={event => setQuantity(event.target.value)}
-            inputMode="numeric" min="1" max={buy ? 1000000 : Math.max(1, Math.floor(Number(holding?.quantity || 0)))} required />
+          <input type="number" value={closeAll ? Number(holding?.quantity) : quantity} onChange={event => setQuantity(event.target.value)}
+            disabled={closeAll} inputMode="numeric" min="1" max={buy ? 1000000 : Math.max(1, Math.floor(Number(holding?.quantity || 0)))} required />
         </label>
+        {!buy && Number(holding?.quantity) > 0 && <label className="tm-checkbox">
+          <input type="checkbox" checked={liquidate} onChange={event => setLiquidate(event.target.checked)} />
+          {ko ? '전량 매도' : 'Sell all shares'}
+        </label>}
         <dl className="tm-metrics">
           <div><dt>{ko ? '종가' : 'Close'}</dt><dd>{money(close?.close, asset.currency, lang)}</dd></div>
           <div><dt>{ko ? '예상 주문 금액' : 'Estimated total'}</dt>
@@ -286,11 +292,9 @@ function Order({ game, lang, asset, close, holding }) {
       </Panel>
       <div className="tm-go"><Failure lang={lang} error={mutation.error} />
         <button className={`tm-button tm-primary ${buy ? 'tm-buy' : 'tm-sell'}`}
-          disabled={!close || mutation.isPending || (!buy && Number(holding?.quantity || 0) < 1)}>
+          disabled={!close || mutation.isPending || (!buy && Number(holding?.quantity || 0) < (closeAll ? 0.000000000001 : 1))}>
           {buy ? (ko ? '매수 확인' : 'Confirm buy') : (ko ? '매도 확인' : 'Confirm sell')}
         </button>
-        {!buy && Number(holding?.quantity) > 0 && <button className="tm-button" value="close-all"
-          formNoValidate disabled={!close || mutation.isPending}>{ko ? '전량 매도' : 'Sell all shares'}</button>}
       </div>
     </form>
   </>

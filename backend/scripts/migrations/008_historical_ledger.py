@@ -15,7 +15,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from app.historical_ledger_models import ledger_metadata  # noqa: E402
+from app.historical_ledger_models import historical_positions, ledger_metadata  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location(
     "history_storage_migration", Path(__file__).with_name("005_history_storage.py")
@@ -33,11 +33,20 @@ def migrate(conn: Connection, apply: bool, roles: tuple[str, ...] = storage.API_
     tables = ledger_metadata.sorted_tables
     present = [table for table in tables if inspector.has_table(table.name)]
     drift = [problem for table in present for problem in storage.table_drift(conn, table)]
+    ratio_upgrade = "historical_positions columns differ (missing ['share_ratio'], unexpected [])"
+    needs_ratio = ratio_upgrade in drift and historical_positions in present
+    if needs_ratio:
+        drift.remove(ratio_upgrade)
     if drift:
         raise SystemExit("historical ledger schema drift; nothing was written:\n" + "\n".join(drift))
 
     if apply and conn.dialect.name == "sqlite" and not conn.connection.driver_connection.in_transaction:
         conn.exec_driver_sql("BEGIN IMMEDIATE")
+    if needs_ratio:
+        if apply:
+            conn.exec_driver_sql("ALTER TABLE historical_positions ADD COLUMN share_ratio TEXT")
+        print("[applied] historical_positions.share_ratio" if apply
+              else "[pending] historical_positions.share_ratio")
     missing_tables = [table for table in tables if table not in present]
     if apply:
         ledger_metadata.create_all(conn, tables=missing_tables, checkfirst=False)
