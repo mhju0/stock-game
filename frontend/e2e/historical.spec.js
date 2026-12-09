@@ -1,0 +1,48 @@
+import { expect, test } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { installHistoricalFixture } from './historical-fixture'
+
+test('plays the historical guest loop and restores the run on reload', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const commands = await installHistoricalFixture(page, { guest: false, guide: true })
+  await page.goto('/')
+  await expect(page.getByRole('dialog', { name: 'How to play' })).toBeVisible()
+  await page.getByRole('button', { name: 'Close guide' }).click()
+  await expect(page.locator('#tm-main')).toBeFocused()
+  await page.getByRole('link', { name: 'Start on this date' }).click()
+  await expect(page).toHaveURL(/\/time-machine\/new/)
+  await page.getByRole('button', { name: 'Start the game' }).click()
+  await page.getByRole('link', { name: 'Open Market' }).click()
+  await page.getByRole('link', { name: /Fixture Electronics/ }).click()
+  await expect(page.getByText('Jun 11, 1975')).toBeVisible()
+  await page.getByRole('link', { name: 'Place order' }).click()
+  await page.getByLabel('Number of shares').fill('2')
+  await page.getByRole('button', { name: 'Confirm buy' }).click()
+  await expect(page.getByRole('heading', { name: 'Portfolio' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('2 shares', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Next day' }).click()
+  await expect(page.getByText('Nov 4, 1997').first()).toBeVisible()
+  await page.getByRole('button', { name: 'End game' }).click()
+  await page.getByRole('button', { name: 'Save result' }).click()
+  await expect(page.getByRole('heading', { name: 'Result' })).toBeVisible()
+  await expect(page.locator('.tm-poster')).toBeVisible()
+  expect(commands.map(command => command.body.kind)).toEqual(['buy', 'advance', 'finish'])
+  expect(new Set(commands.map(command => command.key)).size).toBe(3)
+})
+
+test('reflows enlarged records and renders the self-hosted font', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await installHistoricalFixture(page)
+  await page.goto('/time-machine/records')
+  await page.addStyleTag({ content: 'html{font-size:200% !important}' })
+  await expect(page.getByText('1,403')).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  expect(await page.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth > innerWidth,
+    font: document.fonts.check('16px Pretendard'),
+    first: getComputedStyle(document.querySelector('.time-machine')).fontFamily.split(',')[0],
+  }))).toEqual({ overflow: false, font: true, first: 'Pretendard' })
+  const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(scan.violations).toEqual([])
+})

@@ -1,159 +1,29 @@
-# Stock Game UI System
+# Stock Time Machine UI
 
-## Direction
+The Round 7 t-desk7 prototype sets the visual direction. Use 주식 타임머신 / Stock Time Machine for the historical game.
 
-**Midnight Market** is a dark-first trading workspace that feels credible enough
-for a portfolio demo without pretending to be a brokerage. The interface should
-be energetic at decision points and quiet around data.
+## Navigation
 
-The visual system uses a deep ink background, solid elevated surfaces, cobalt
-for navigation and primary actions, mint/coral only for positive and negative
-financial states, and tabular figures for money and percentages.
+Welcome offers a date, a random start, and named eras supported by promoted data. List eras from newest to oldest. Setup keeps fund name, market, starting cash and the start decision visible. Duration and God Mode belong under Advanced options. The first-visit guide opens in English and offers 한국어로 보기. Closing it returns keyboard focus to the launch control, or to the main region after an automatic opening.
 
-Design read: a practice-trading workspace for individual learners, using solid
-financial surfaces; ENERGY 2 / RHYTHM 1 / MOTION 1. Cobalt identifies the next
-action, tabular figures make comparisons readable, and consistent spacing keeps
-frequent navigation predictable. Motion supplies feedback rather than decoration.
+On desktop, use the Ink sidebar to move between the dashboard, market, portfolio, records, games, daily challenge and settings. On phones use a bottom tab bar and keep the current date and clock actions near the top of the run. Use **Games** for the English tab. Existing live sessions remain accessible from the account games link and their established URLs. Historical setup offers historical play only.
 
-## Product principles
+## Typography and color
 
-1. **Keep the game in context.** Once a game is selected, its name, status, and
-   navigation remain visible without repeating a large context card above every
-   page.
-2. **Make the next action obvious.** Each page has one primary action. Secondary
-   actions stay visually quieter and destructive actions stay separated.
-3. **Separate orientation from tools.** Core game destinations and supporting
-   utilities have different navigation hierarchy.
-4. **Explain state changes.** Loading, empty, success, error, ended, and disabled
-   states say what happened and what the user can do next.
-5. **Use motion to preserve continuity.** Route content enters once, menus and
-   dialogs move from their source, and press feedback is immediate. Motion never
-   delays input or carries financial meaning by itself.
+Self-host Pretendard Variable under the SIL Open Font License. Put Pretendard first in the historical surface's font stack. The app loads it from its own origin under the existing font-src rule. Use tabular numerals for money, dates and comparative figures. Use the same font family and sizing relationships in both languages. Let Korean and English labels wrap at 200% text size.
 
-## Information architecture
+Light uses warm paper and white panels. Dark uses warm graphite with a lighter panel step. Keep controls and focus rings legible in both. In Korean, gains are red and losses blue. In English, gains are green and losses red. Preserve the sign and the label in both languages. Use neutral ink for the S&P 500 and separate semantic colors for order side. Ended results use light paper with an era-colored top band in both themes.
 
-### Game-independent
+## Historical workspaces
 
-- **My Games** — choose, create, archive, or review a game.
-- **Market** — browse market data without requiring a selected game.
+- Play leads with the number of trading days, the fund return, and S&P 500 return over the same period. Label the compact percentage-point difference **vs S&P**. Use the initial cash and value history for the chart and label unavailable data with an em dash. Show active star pace under the chart.
+- Market lists the universe as of the run's date. Show the known listing date in Stock detail. Stock details use a valid description list. Blind Mode uses aliases and relative dates until completion.
+- Order keeps the shares and estimated total visible. Put the confirmation action after those fields. Portfolio contains the current value, cash, holdings and fills.
+- Movers use one full-width column when only one direction has values. Ended screens distinguish the USD reference and the fund currency. Show annualised figures inside Details when applicable.
+- Records shows saved runs and eligible stars. KPI values and labels wrap and reflow as text grows, and an era's year appears once. Daily leads to its server-selected start. Settings hosts language, theme, sign-in and the explicit guest transfer.
 
-### Selected-game primary navigation
+## Responsive and accessibility checks
 
-- **Overview** — game return, time remaining, and benchmark comparison.
-- **Trade** — search, inspect, and buy or sell a stock.
-- **Portfolio** — balances, allocation, and positions.
-- **Analysis** — deeper performance and diversification review.
+Keep headings, rows and card edges aligned. Preserve space for grouped amounts and units. Use scroll-padding with sticky controls and return bars to normal flow in short viewports. Prefer wrapping and reflow to truncating labels or values. Test at 320 px, 390 px and desktop with Korean and English, both themes, 200% text and the effective layout at 200% desktop zoom. Run axe on every screen and exercise keyboard focus, error states, and the end-to-end trade and result flow.
 
-### Selected-game utilities
-
-- Watchlist
-- Market
-- FX Exchange
-- Transactions
-
-The legacy Dashboard route remains available for deep links but is not a second
-top-level overview destination. Mobile uses five destinations: My Games,
-Overview, Trade, Portfolio, and More. Analysis and utilities live in More.
-
-## Theme tokens
-
-### Dark default
-
-| Role | Value | Purpose |
-|---|---|---|
-| Canvas | `#080b12` | Page background |
-| Sidebar | `#0c111b` | Persistent navigation |
-| Surface | `#111824` | Cards and controls |
-| Raised surface | `#172131` | Dialogs and selected controls |
-| Primary text | `#f4f7fb` | Headings and key values |
-| Secondary text | `#a3aec0` | Supporting copy |
-| Tertiary text | `#94a0b4` | Small labels and placeholders |
-| Control border | `#66758b` | Input and secondary-button boundaries |
-| Border | `rgba(255, 255, 255, 0.09)` | Surface separation |
-| Cobalt | `#6f8cff` | Navigation and primary actions |
-| Mint | `#47d6a0` | Positive financial state |
-| Coral | `#ff776d` | Negative/destructive state |
-
-Light mode is an explicit user choice, not an operating-system side effect. It
-uses the same semantic roles and preserves contrast independently.
-Light tertiary text is `#596477` and control borders are `#788394`. Selected
-controls retain their foreground/background pairing on hover and while loading.
-
-## Typography and numbers
-
-- Outfit is the display face for navigation and headings.
-- DM Sans is the body and data face.
-- Body copy starts at 16px on compact screens and uses at least 1.5 line height.
-- Money, dates, percentages, and chart values use tabular figures.
-- Headings describe structure; visual styling must not skip heading levels.
-- Korean text wraps between words (`word-break: keep-all` under `<html lang="ko">`);
-  headings use balanced wrapping. Headlines carry no trailing period, full
-  sentences end with one, and Korean copy uses one voice (해요체).
-
-## Spacing, shape, and elevation
-
-- Spacing follows a 4/8px rhythm: 4, 8, 12, 16, 24, 32, 48.
-- Tokens in `App.css`: page header to content `--space-section` (24px), stacked
-  blocks `--space-stack` (16px), card padding `--card-pad` (20px, 16px below
-  1024px), hero padding `--hero-pad` (24px/20px), top-level radius
-  `--card-radius` (20px/18px). Nested tiles use 16px radius.
-- Controls have a minimum 44px hit area.
-- Cards use 16-20px radii; pills use a full radius.
-- Three elevation levels are allowed: canvas, surface, overlay.
-- Shadows and gradients clarify depth; they are not decoration on every card.
-
-## Motion contract
-
-| Token | Duration | Use |
-|---|---:|---|
-| Fast | 140ms | Press, hover, focus |
-| Standard | 220ms | Menus, tabs, small state changes |
-| Enter | 220ms | Route content and dialogs |
-
-- Route content fades without transforming its ancestor, so nested fixed dialogs
-  remain attached to the viewport. Dialogs use opacity and an 8px translation.
-- Exits are faster than entrances.
-- Only transform and opacity are animated for layout movement.
-- Cards do not replay nested entrances on route changes. Frequent navigation and
-  hover do not move labels or data; dialogs enter at scale 0.97 with an 8px offset.
-- Loading placeholders pulse opacity rather than repainting a moving gradient.
-- `prefers-reduced-motion: reduce` removes spatial movement and nonessential
-  transitions while keeping content immediately available.
-
-## Responsive contract
-
-- **375px:** fixed bottom navigation, compact header, one-column content, no
-  horizontal page scroll.
-- **768px:** mobile navigation remains; two-column metrics are allowed.
-- **1024px:** persistent sidebar appears and bottom navigation is removed.
-- **1440px:** content width expands to 1200px while readable text remains
-  constrained.
-
-Fixed navigation must reserve content space. Dialogs remain operable in a short
-landscape viewport and scroll internally when necessary.
-Portfolio holding names occupy the first row on compact screens, with quantity
-and price below. Monetary P/L remains fully visible rather than ellipsized.
-
-## Accessibility acceptance
-
-- WCAG AA text contrast and visible `:focus-visible` rings.
-- Semantic links/buttons and associated form labels.
-- Icon-only controls include accessible names.
-- Current navigation exposes `aria-current` through `NavLink`.
-- Dialogs close with Escape, return focus, and keep keyboard focus inside.
-- Dynamic success/error text uses an appropriate live region.
-- Charts retain text summaries and never communicate change by color alone.
-- Keyboard dialog containment, reduced motion, and 375px overflow are automated
-  release checks. A 200% zoom review remains a manual UI-release check.
-
-## Showcase acceptance
-
-- The unauthenticated screen explains the product and exposes the demo path.
-- My Games communicates active versus historical sessions at a glance.
-- Overview makes return, progress, benchmark, and the next trade action visible
-  above the fold at 1440x900.
-- Trade reads as a search-to-decision flow rather than an empty search field.
-- Portfolio makes total value, daily movement, allocation, and positions easy to
-  scan without repeating labels.
-- Desktop and mobile screenshots are captured from fixed test fixtures
-  and contain no production user data.
+The source for spacing and composition is t-desk7. The 2026-12-09 audit supplies the font, focus, reflow, wording, markup, order tokens and layout acceptance criteria.

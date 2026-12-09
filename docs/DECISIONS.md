@@ -1189,3 +1189,43 @@ Move a guest’s games and invalidate their guest credential in one transaction.
 Any account can import only a guest credential it holds, and a repeat claim by
 the same account succeeds without moving data twice. Historical commands
 use a ledger added by migration 008 so migration 007 can ship independently.
+
+## 2026-12-09 — Production market data admission
+
+Korea's Financial Services Commission Stock Securities Price Information API
+has public access and a Type 4 license that restricts commercial use,
+modification, and redistribution to third parties. KRX's historical equity
+Open API starts in 2010 and public access alone does not supply the retained
+history and display permission the game needs. Neither source qualifies for
+production promotion under the available terms. Start the Korean qualification
+with KRX archival equity data and the 1997 sample when the rights and dated
+coverage are supplied. [FSC catalog](https://www.data.go.kr/data/15094808/openapi.do) ·
+[KRX coverage](https://openapi.krx.co.kr/contents/OPP/INFO/service/OPPINFO004.cmd)
+
+FRED publishes the S&P 500 as a daily, price-only series with a limited rolling
+history and an explicit third-party copyright notice. The public S&P DJI
+terms require permission for a retained historical database and external
+display. Sharadar's US equities price product advertises unadjusted daily
+bars, ticker changes and delisted coverage starting around 1998. It is a
+candidate for later windows subject to a separate game-display and data-use
+license. For 1980–1997, qualify a CRSP US Stock Database enterprise license
+with the same use rights. S&P DJI's historical price-index daily levels and
+game-display/scoring rights are a separate dependency.
+[FRED SP500](https://fred.stlouisfed.org/series/SP500) ·
+[S&P licensing](https://www.spglobal.com/spdji/en/about-us/data-index-licensing/) ·
+[Sharadar coverage](https://data.nasdaq.com/databases/SEP/documentation) ·
+[CRSP](https://www.crsp.org/research/crsp-us-stock-databases/)
+
+DEXKOUS is the Federal Reserve H.10 New York noon buying rate. The public
+December 2026 download contains 5,641 non-missing observations from
+1981-04-13 through 2003-11-28 on the pre-December-2003 side. The download
+documents observations, without historical release vintages. Record the
+retrieval time as the verified availability timestamp during backfill.
+Qualify historical publication timestamps before making these rows eligible
+for an as-of window. Keep any subsequent rates subject to the separately
+verified daily-close rule. [DEXKOUS](https://fred.stlouisfed.org/series/DEXKOUS) ·
+[H.10 release](https://www.federalreserve.gov/releases/h10/)
+
+The entry screen shows an explicit empty state while there are no promoted
+windows and keeps a route into existing live saves. Synthetic fixture
+coverage supports local and CI testing only. Yahoo stays a prototype source.

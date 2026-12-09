@@ -12,6 +12,7 @@ import DemoAccess from "./components/DemoAccess";
 import ThemeToggle from "./components/ThemeToggle";
 import "./App.css";
 
+const TimeMachine = lazy(() => import("./timeMachine/TimeMachine"));
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -135,7 +136,7 @@ function AppLayout() {
       ]
     : [
         { to: "/games", label: t("nav.myGames"), icon: "games", end: true },
-        { to: "/", label: t("nav.game"), icon: "game", end: true },
+        { to: "/dashboard", label: t("nav.game"), icon: "game", end: true },
         { to: "/search", label: t("nav.trade"), icon: "search" },
         { to: "/portfolio", label: t("nav.portfolio"), icon: "portfolio" },
         { to: "/analytics", label: t("nav.analytics"), icon: "analytics" },
@@ -304,6 +305,8 @@ function App() {
       <div className="app">
         <Suspense fallback={<RouteLoading />}>
           <Routes>
+            <Route path="/" element={<Navigate to="/time-machine" replace />} />
+            <Route path="/time-machine/*" element={<TimeMachine />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/*" element={

@@ -8,6 +8,7 @@ import AuthShell from '../components/AuthShell'
 function Login() {
   const { t } = useTranslation()
   const [params] = useSearchParams()
+  const fromTimeMachine = params.get('from') === 'time-machine'
   const manageDemo = params.get('mode') === 'demo-maintenance'
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -37,7 +38,7 @@ function Login() {
     const data = await apiPost('/auth/login', manageDemo ? { ...body, manage_demo: true } : body, setError)
     if (data && data.access_token) {
       setToken(data.access_token)
-      window.location.href = '/games'
+      window.location.href = fromTimeMachine ? '/time-machine/settings' : '/games'
     } else {
       setLoading(false)
     }
@@ -49,8 +50,8 @@ function Login() {
       subtitle={t(manageDemo ? 'auth.demoMaintainerSubtitle' : 'auth.loginSubtitle')}
       footer={(
         <div className="auth-footer">
-          {manageDemo ? <Link to="/login">{t('auth.standardLoginLink')}</Link> : (
-            <>{t('auth.noAccount')}{' '}<Link to="/register">{t('auth.register')}</Link></>
+          {manageDemo ? <Link to={fromTimeMachine ? "/login?from=time-machine" : "/login"}>{t('auth.standardLoginLink')}</Link> : (
+            <>{t('auth.noAccount')}{' '}<Link to={fromTimeMachine ? "/register?from=time-machine" : "/register"}>{t('auth.register')}</Link></>
           )}
         </div>
       )}

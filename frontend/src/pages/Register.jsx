@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { apiPost } from '../api'
 import { setToken } from '../auth'
 import { isStrongPassword } from '../utils/passwordPolicy'
@@ -8,6 +8,8 @@ import AuthShell from '../components/AuthShell'
 
 function Register() {
   const { t } = useTranslation()
+  const [params] = useSearchParams()
+  const fromTimeMachine = params.get('from') === 'time-machine'
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -34,7 +36,7 @@ function Register() {
     setLoading(false)
     if (data && data.access_token) {
       setToken(data.access_token)
-      window.location.href = '/games'
+      window.location.href = fromTimeMachine ? '/time-machine/settings' : '/games'
     }
   }
 
@@ -45,7 +47,7 @@ function Register() {
       footer={(
         <div className="auth-footer">
           {t('auth.hasAccount')}{' '}
-          <Link to="/login">{t('auth.login')}</Link>
+          <Link to={fromTimeMachine ? "/login?from=time-machine" : "/login"}>{t('auth.login')}</Link>
         </div>
       )}
     >
