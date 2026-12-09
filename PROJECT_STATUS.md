@@ -1,16 +1,17 @@
 # Project Status
 
-## Stock Time Machine v2 · 2026-12-09
+## Stock Time Machine v2.0.0 · 2026-12-09
 
-The v2 candidate adds isolated historical sessions, point-in-time market
-data, server-owned trading and results, and a Korean/English React interface.
-The public release status follows the [GitHub release page](https://github.com/mhju0/stock-game/releases).
+Stock Time Machine adds isolated historical sessions, point-in-time market
+reads, server-owned trading and results, and a Korean/English React interface.
+The [GitHub release page](https://github.com/mhju0/stock-game/releases) tracks published versions.
 Read the [v2.0.0 release notes](docs/releases/v2.0.0.md) and
 [data admission record](docs/DECISIONS.md#2026-12-09--production-market-data-admission).
 
-- Migrations 005–008 and the browser trade-to-result flow passed against disposable PostgreSQL. The browser run covered Korean and English at 390 px and desktop.
-- The application lists only promoted windows. A production migration requires its own pg_dump manifest, preflight and integrity readback. Data promotion requires verified usage rights and a passing coverage report.
-- Historical snapshots and saved results from the prior product remain available below.
+- Production migrations 005–008 passed preflight and postflight with separate verified `pg_dump` backups. The existing row counts matched and the database health endpoint and demo sign-in passed after each migration.
+- Production H.10 batch 1 loaded 5,641 USD/KRW observations covering April 1981 through November 2003. A check-only rerun matched all 5,641. Coverage probes for the Korean 1997 crisis era and U.S. dot-com era found no passing runs. Production launched with zero playable windows.
+- The React audit covered 260 screen checks and another 52 screens at actual Chromium 200% zoom, with zero P0–P2 findings. The full historical trade-to-result flow passed against disposable PostgreSQL in Korean and English at 390 px and desktop. The four temporary accounts were deleted.
+- The deployed start screen and an existing demo result passed the same four browser configurations. Historical market access is gated by data rights and a passing coverage report.
 
 ## Prior delivery records
 

@@ -1245,6 +1245,12 @@ The entry screen shows an explicit empty state while there are no promoted
 windows and keeps a route into existing live saves. Synthetic fixture
 coverage supports local and CI testing only. Yahoo stays a prototype source.
 
+Production H.10 backfill batch 1 committed all 5,641 observations from the download
+and matched every row in the check-only rerun. The 1997 Korean crisis and
+2000 U.S. dot-com coverage probes returned zero passing runs. The production
+historical tables contain no rights-cleared listings, prices, market calendars
+or S&P 500 benchmark observations. Launch v2.0.0 with zero promoted windows.
+
 ## 2026-12-09 — God Mode cash and date tools
 
 Server-authorized God Mode can change cash or move to another trading date
