@@ -13,13 +13,12 @@ from sqlalchemy import and_, delete, func, insert, or_, select, update
 from app.historical_ledger_models import historical_commands, historical_positions
 from app.historical_session_models import historical_game_sessions, historical_guests
 from app.history_ingestion_models import playable_windows, trading_days
-from app.history_models import split_events
 from app.services.game_session_service import lock_user_for_mutation
 from app.services.historical_results import amount, convert, positions, score, valuation
 from app.services.historical_session_service import (
     get_historical_guest, get_owned_historical_session, guest_credential_digest,
 )
-from app.services.history_dataset import _cutoff
+from app.services.history_dataset import _cutoff, _latest, _utc
 from app.services.history_service import historical_market
 
 GAMES = historical_game_sessions
@@ -58,9 +57,16 @@ def claim(db, user_id, credential):
         return
     if guest["claimed_user_id"] is not None:
         raise HTTPException(status_code=409, detail="Guest saves were transferred")
-    db.execute(update(historical_guests).where(historical_guests.c.id == guest["id"]).values(
-        claimed_user_id=user_id,
-    ))
+    changed = db.execute(update(historical_guests).where(
+        historical_guests.c.id == guest["id"], historical_guests.c.claimed_user_id.is_(None),
+    ).values(claimed_user_id=user_id)).rowcount
+    if not changed:
+        current = db.execute(select(historical_guests.c.claimed_user_id).where(
+            historical_guests.c.id == guest["id"]
+        )).scalar_one()
+        if current == user_id:
+            return
+        raise HTTPException(status_code=409, detail="Guest saves were transferred")
     db.execute(update(GAMES).where(GAMES.c.guest_id == guest["id"]).values(
         guest_id=None, user_id=user_id, version=GAMES.c.version + 1,
     ))
@@ -77,21 +83,19 @@ def windows(db):
 def calendar(market, lo, hi):
     if hi < lo:
         return []
-    rows = market.known(
-        trading_days,
+    hours = market.spec.bar_availability_hours
+    rows = market.db.execute(select(trading_days).where(
         or_(*(and_(trading_days.c.venue == venue, trading_days.c.provider == market.spec.calendars[venue])
             for venue in market.spec.venues)),
         trading_days.c.session_date.between(lo, hi),
-        key=("venue", "session_date"),
-        as_of=_cutoff(hi, min(24, market.spec.bar_availability_hours)),
+        trading_days.c.id <= market.pins["trading_days"],
+        trading_days.c.available_at <= _cutoff(hi, hours),
+    ))
+    known = _latest(
+        (row for row in rows if _utc(row.available_at) <= _cutoff(row.session_date, hours)),
+        lambda row: (row.venue, row.session_date, row.provider),
     )
-    return sorted({
-        row.session_date for row in rows
-        if row.is_open and (row.available_at.replace(tzinfo=timezone.utc) if row.available_at.tzinfo is None
-                            else row.available_at) <= _cutoff(
-                                row.session_date, min(24, market.spec.bar_availability_hours)
-                            )
-    })
+    return sorted({row.session_date for row in known.values() if row.is_open})
 
 
 def create_game(db, owner, body):
@@ -122,7 +126,7 @@ def create_game(db, owner, body):
         existing = db.execute(select(GAMES.c.id).where(
             owner.session_filter(), GAMES.c.scenario_id == scenario,
             GAMES.c.dataset_version == window["id"],
-        )).scalar_one_or_none()
+        ).order_by(GAMES.c.id).limit(1)).scalar_one_or_none()
         if existing is not None:
             return existing
         seed = int(hashlib.sha256(f"{window['id']}:{daily_date}".encode()).hexdigest(), 16)
@@ -268,19 +272,9 @@ def apply_splits(market, target):
     held = {position["instrument_id"]: position for position in positions(market)}
     if not held:
         return
-    future = replace(market, day=target)
-    splits = future.known(
-        split_events, split_events.c.instrument_id.in_(held),
-        split_events.c.ex_date > market.day, split_events.c.ex_date <= target,
-        key=("instrument_id", "ex_date"),
-    )
+    splits = market.splits(held, market.day, target)
     quantities = {instrument_id: row["quantity"] for instrument_id, row in held.items()}
-    for row in sorted(splits, key=lambda item: item.ex_date):
-        cutoff = _cutoff(row.ex_date, min(24, market.spec.bar_availability_hours))
-        available_at = row.available_at if row.available_at.tzinfo else row.available_at.replace(tzinfo=timezone.utc)
-        if available_at > cutoff or not any(entry.provider == row.provider and entry.covers(row.ex_date)
-                                            for entry in market.spec.prices):
-            continue
+    for row in splits:
         quantities[row.instrument_id] *= Decimal(row.numerator) / row.denominator
     for instrument_id, quantity in quantities.items():
         if quantity != held[instrument_id]["quantity"]:
@@ -339,7 +333,9 @@ def execute(db, owner, game_id, command, key):
             changes, receipt = {"god_mode": command.enabled, "god_used": game["god_used"] or command.enabled}, {}
         elif command.kind == "finish":
             stats = active_data(replace(market, session={**game, "status": "completed"}), include_movers=False)
-            result = {**stats["performance"], "points": stats["points"]}
+            result = {
+                **stats["performance"], "points": stats["points"], "ending_holdings": stats["holdings"],
+            }
             changes, receipt = {
                 "completed_at": datetime.now(timezone.utc), "status": "completed", "result": packed(result),
             }, {}

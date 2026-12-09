@@ -166,11 +166,17 @@ def start_game(body: HistoricalGameCreate, request: Request, db: Db, owner: Owne
 def detail(session_id: int, db: Db, owner: Owner, request: Request):
     require_gameplay(db)
     limit(request, "read", 90, owner)
-    game = get_owned_historical_session(db, owner, session_id)
-    view = public_game(game)
-    if game["status"] == "active":
-        return {**view, **active_data(historical_market(db, game))}
-    return view
+    for _ in range(2):
+        game = get_owned_historical_session(db, owner, session_id)
+        view = public_game(game)
+        if game["status"] != "active":
+            return view
+        data = active_data(historical_market(db, game))
+        current = get_owned_historical_session(db, owner, session_id)
+        if current["version"] == game["version"]:
+            return {**view, **data}
+        db.rollback()
+    raise HTTPException(status_code=409, detail="Game changed. Reload before retrying")
 
 
 @router.post("/{session_id}/commands", dependencies=[Depends(prevent_cache)])

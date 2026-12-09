@@ -108,11 +108,11 @@ def score(market, *, days, traded):
     years = elapsed / 365.25
     pace = 1.07 ** years - 1
     checks = None
-    if traded and not game["god_used"] and elapsed > 0:
+    if traded and not game["god_used"] and elapsed > 0 and actual is not None:
         checks = {
-            "preserved": actual >= 0 if actual is not None else None,
-            "pace": actual >= pace if actual is not None else None,
-            "benchmark": actual > comparison if actual is not None and comparison is not None else None,
+            "preserved": actual >= 0,
+            "pace": actual >= pace,
+            "benchmark": actual > comparison if comparison is not None else None,
         }
     def annualised(result):
         if elapsed >= 365 and result is not None:

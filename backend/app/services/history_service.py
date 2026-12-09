@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal
 from hashlib import sha256
 import hmac
 import json
@@ -16,8 +17,8 @@ from app.historical_session_models import historical_game_sessions
 from app.history_ingestion_models import (
     instrument_identifiers, playable_windows, trading_days, trading_suspensions,
 )
-from app.history_models import fx_rates, instrument_tickers, instruments, price_bars
-from app.services.history_dataset import CoverageSpec, _cutoff, _ranges, latest_rows, parse_spec
+from app.history_models import fx_rates, instrument_tickers, instruments, price_bars, split_events
+from app.services.history_dataset import CoverageSpec, _cutoff, _latest, _ranges, _utc, latest_rows, parse_spec
 
 
 def historical_schema_available(db: Session) -> bool:
@@ -128,6 +129,20 @@ class HistoricalMarket:
             key=lambda row: row.bar_date,
         )
 
+    def splits(self, instrument_ids, after, through):
+        hours = self.spec.bar_availability_hours
+        rows = self.db.execute(select(split_events).where(
+            split_events.c.instrument_id.in_(list(instrument_ids)),
+            split_events.c.ex_date > after, split_events.c.ex_date <= through,
+            split_events.c.id <= self.pins["split_events"],
+            split_events.c.available_at <= _cutoff(through, hours),
+        ))
+        known = _latest((row for row in rows if _utc(row.available_at) <= _cutoff(row.ex_date, hours)
+                         and any(entry.provider == row.provider and entry.covers(row.ex_date)
+                                 for entry in self.spec.prices)),
+                        lambda row: (row.instrument_id, row.ex_date))
+        return sorted(known.values(), key=lambda row: row.ex_date)
+
     def quotes(self, assets):
         if not assets:
             return {}
@@ -143,13 +158,23 @@ class HistoricalMarket:
             if any(entry.provider == row.provider and entry.covers(row.bar_date) for entry in self.spec.prices):
                 points = closes.setdefault(row.instrument_id, [])
                 points.append(row)
+        actions = {}
+        for row in self.splits(closes, first, self.day):
+            actions.setdefault(row.instrument_id, []).append(row)
         result = {}
         for asset in assets:
             points = closes.get(asset["instrument_id"], ())
             if not points:
                 continue
             current = points[-1]
-            change = float(current.close / points[-2].close - 1) if len(points) >= 2 and current.bar_date == self.day else None
+            change = None
+            if len(points) >= 2 and current.bar_date == self.day:
+                previous = points[-2]
+                factor = Decimal(1)
+                for split in actions.get(asset["instrument_id"], ()):
+                    if previous.bar_date < split.ex_date <= current.bar_date:
+                        factor *= Decimal(split.numerator) / split.denominator
+                change = float(current.close * factor / previous.close - 1)
             result[asset["instrument_id"]] = {"close": current.close, "change": change}
         return result
 
