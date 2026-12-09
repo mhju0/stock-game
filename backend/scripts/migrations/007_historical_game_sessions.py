@@ -33,10 +33,11 @@ def session_table_drift(conn: Connection, table) -> list[str]:
                 and key["options"].get("ondelete") != "CASCADE"):
             drift.append(f"{table.name} owner deletion does not cascade")
     if table.name == "historical_game_sessions":
-        checks = {check["name"]: check["sqltext"] for check in inspector.get_check_constraints(table.name)}
-        expression = checks.get("ck_historical_game_sessions_one_owner", "")
-        normalized = re.sub(r"[\s()]+", "", expression).lower()
-        if normalized != "user_idisnull<>guest_idisnull":
+        checks = {check["name"]: check for check in inspector.get_check_constraints(table.name)}
+        ownership = checks.get("ck_historical_game_sessions_one_owner", {})
+        expression = re.sub(r"\s+", "", ownership.get("sqltext", "")).lower()
+        if (not re.fullmatch(r"\(*\(user_idisnull\)<>\(guest_idisnull\)\)*", expression)
+                or ownership.get("dialect_options", {}).get("not_valid")):
             drift.append(f"{table.name} requires an exclusive account or guest owner")
     return drift
 
