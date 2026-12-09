@@ -1200,7 +1200,8 @@ history and display permission the game needs. Neither source qualifies for
 production promotion under the available terms. Start the Korean qualification
 with KRX archival equity data and the 1997 sample when the rights and dated
 coverage are supplied. [FSC catalog](https://www.data.go.kr/data/15094808/openapi.do) ·
-[KRX coverage](https://openapi.krx.co.kr/contents/OPP/INFO/service/OPPINFO004.cmd)
+[KRX coverage](https://openapi.krx.co.kr/contents/OPP/INFO/service/OPPINFO004.cmd) ·
+[KRX Data Marketplace — 일별 매매정보 and 시장조치내역](https://data.krx.co.kr/contents/MDC/DATA/datasale/index.cmd?prodType=ST&viewNm=dataProdList)
 
 FRED publishes the S&P 500 as a daily, price-only series with a limited rolling
 history and an explicit third-party copyright notice. The public S&P DJI
@@ -1214,7 +1215,7 @@ game-display/scoring rights are a separate dependency.
 [FRED SP500](https://fred.stlouisfed.org/series/SP500) ·
 [S&P licensing](https://www.spglobal.com/spdji/en/about-us/data-index-licensing/) ·
 [Sharadar coverage](https://data.nasdaq.com/databases/SEP/documentation) ·
-[CRSP](https://www.crsp.org/research/crsp-us-stock-databases/)
+[Morningstar CRSP US Stock Databases](https://indexes.morningstar.com/research-data-products/crsp-us-stock-databases)
 
 DEXKOUS is the Federal Reserve H.10 New York noon buying rate. The public
 December 2026 download contains 5,641 non-missing observations from
