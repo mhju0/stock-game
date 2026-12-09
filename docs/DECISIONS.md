@@ -1235,6 +1235,8 @@ coverage supports local and CI testing only. Yahoo stays a prototype source.
 Server-authorized God Mode can change cash or move to another trading date
 within the run. Rewinding preserves executed orders and their receipts and
 clears sampled chart values after the new date. Split factors are applied in
-reverse when rewinding the clock. A cash override invalidates the frozen-FX
+reverse when rewinding the clock. Retain the exact share ratio so a round
+trip across a split preserves quantity. A sell-all order can liquidate a
+fractional position. A cash override invalidates the frozen-FX
 counterfactual. These commands share the existing version and idempotency
 boundary. A run that used God Mode stays out of ranked records.

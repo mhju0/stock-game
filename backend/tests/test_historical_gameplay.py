@@ -6,12 +6,13 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.historical_ledger_models import historical_commands, historical_positions
 from app.historical_session_models import historical_game_sessions
+from app.history_models import split_events
 from app.main import app
 from app.models import User
 from app.services.history_ingestion import parse_spec, promote, verify_coverage
@@ -207,3 +208,25 @@ def test_same_day_trade_is_eligible_for_independent_stars(gameplay):
     response = send(gameplay, game_id, "first-day-end", finish, headers)
     assert response.status_code == 200
     assert response.json()["result"]["checks"] == {"preserved": True, "pace": True, "benchmark": False}
+
+
+@pytest.mark.parametrize("rewind_only", [False, True])
+def test_god_split_round_trip_and_fractional_liquidation(gameplay, db_engine, rewind_only):
+    with db_engine.begin() as conn:
+        conn.execute(update(split_events).values(numerator=3))
+    auth = bearer()
+    game = gameplay.post(API, json=setup_body(god_mode=True), headers=auth).json()
+    actions = [
+        {"kind": "god-jump", "date": "1997-12-22"},
+        {"kind": "buy", "symbol": "000001", "quantity": 1},
+        {"kind": "god-jump", "date": game["start"]},
+    ]
+    if not rewind_only:
+        actions.append({"kind": "god-jump", "date": "1997-12-22"})
+    actions.append({"kind": "sell", "symbol": "000001", **(
+        {"close_all": True} if rewind_only else {"quantity": 1}
+    )})
+    for seq, action in enumerate(actions, start=1):
+        response = send(gameplay, game["id"], f"god-split-{seq}", {**action, "version": seq}, auth)
+        assert response.status_code == 200, response.json()
+    assert gameplay.get(f"{API}/{game['id']}", headers=auth).json()["holdings"] == []

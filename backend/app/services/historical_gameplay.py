@@ -3,6 +3,7 @@
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from fractions import Fraction
 import hashlib
 import json
 import secrets
@@ -209,6 +210,14 @@ def active_data(market, *, include_movers=True):
     }
 
 
+def share_count(exact):
+    return Decimal(exact.numerator) / exact.denominator
+
+
+def position_values(exact):
+    return {"quantity": share_count(exact), "share_ratio": str(exact)}
+
+
 def trade(market, command):
     game, db = market.session, market.db
     asset = market.asset(command.symbol, command.venue)
@@ -228,23 +237,26 @@ def trade(market, command):
     frozen_unit = convert(row.close, row.currency, base, start_market.rate())
     if actual_unit is None:
         raise HTTPException(status_code=409, detail="Exchange rate unavailable at fill time")
-    quantity = Decimal(command.quantity)
-    total = amount(actual_unit * quantity)
     position_filter = (POSITIONS.c.session_id == game["id"], POSITIONS.c.instrument_id == instrument_id)
     holding = db.execute(select(POSITIONS).where(*position_filter)).mappings().first()
-    held = holding["quantity"] if holding else Decimal(0)
+    held = Fraction(holding["share_ratio"]) if holding else Fraction(0)
     cost = holding["cost"] if holding else Decimal(0)
+    quantity = held if command.close_all else Fraction(command.quantity)
+    if quantity <= 0:
+        raise HTTPException(status_code=409, detail="Insufficient shares")
+    units = share_count(quantity)
+    total = amount(actual_unit * units)
     if command.kind == "buy":
         if total > game["cash"]:
             raise HTTPException(status_code=409, detail="Insufficient cash")
         if holding:
             db.execute(update(POSITIONS).where(*position_filter).values(
-                quantity=held + quantity, cost=cost + total,
+                **position_values(held + quantity), cost=cost + total,
             ))
         else:
             db.execute(insert(POSITIONS).values(
                 session_id=game["id"], instrument_id=instrument_id, currency=row.currency,
-                venue=asset["venue"], quantity=quantity, cost=total,
+                venue=asset["venue"], **position_values(quantity), cost=total,
             ))
         change, realized = -total, None
     else:
@@ -254,18 +266,18 @@ def trade(market, command):
             db.execute(delete(POSITIONS).where(*position_filter))
         else:
             db.execute(update(POSITIONS).where(*position_filter).values(
-                quantity=held - quantity, cost=amount(cost * (held - quantity) / held),
+                **position_values(held - quantity), cost=amount(cost * share_count((held - quantity) / held)),
             ))
-        change, realized = total, amount(total - cost * quantity / held)
+        change, realized = total, amount(total - cost * share_count(quantity / held))
     frozen = game["frozen_fx_cash"]
     if frozen is not None and frozen_unit is not None:
-        frozen = amount(frozen + (quantity * frozen_unit if change > 0 else -quantity * frozen_unit))
+        frozen = amount(frozen + (units * frozen_unit if change > 0 else -units * frozen_unit))
     else:
         frozen = None
     return {"cash": game["cash"] + change, "frozen_fx_cash": frozen}, {
         "kind": command.kind, "symbol": asset["symbol"], "name": asset["name"],
         "venue": None if market.blind else asset["venue"],
-        "quantity": command.quantity, "unit_price": row.close, "unit_currency": row.currency,
+        "quantity": units, "unit_price": row.close, "unit_currency": row.currency,
         "total": total, "realized": realized,
     }
 
@@ -280,15 +292,15 @@ def apply_splits(market, target):
     splits = market.splits(held, first, last)
     if rewinding:
         splits.reverse()
-    quantities = {instrument_id: row["quantity"] for instrument_id, row in held.items()}
+    quantities = {instrument_id: Fraction(row["share_ratio"]) for instrument_id, row in held.items()}
     for row in splits:
-        factor = Decimal(row.numerator) / row.denominator
+        factor = Fraction(row.numerator, row.denominator)
         quantities[row.instrument_id] *= 1 / factor if rewinding else factor
     for instrument_id, quantity in quantities.items():
-        if quantity != held[instrument_id]["quantity"]:
+        if quantity != Fraction(held[instrument_id]["share_ratio"]):
             market.db.execute(update(POSITIONS).where(
                 POSITIONS.c.session_id == game_id, POSITIONS.c.instrument_id == instrument_id,
-            ).values(quantity=quantity))
+            ).values(**position_values(quantity)))
 
 
 def advance(market, command):

@@ -63,7 +63,16 @@ class HistoricalOrder(HistoricalVersion):
     kind: Literal["buy", "sell"]
     symbol: str = Field(min_length=1, max_length=20)
     venue: str | None = Field(default=None, max_length=12)
-    quantity: int = Field(strict=True, ge=1, le=1_000_000)
+    quantity: int | None = Field(default=None, strict=True, ge=1, le=1_000_000)
+    close_all: bool = False
+
+    @model_validator(mode="after")
+    def validate_order_size(self):
+        if self.close_all and (self.kind != "sell" or self.quantity is not None):
+            raise ValueError("Closing a position is a sell order without a quantity")
+        if not self.close_all and self.quantity is None:
+            raise ValueError("Share quantity is required")
+        return self
 
 
 class HistoricalAdvance(HistoricalVersion):

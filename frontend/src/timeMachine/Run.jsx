@@ -258,8 +258,10 @@ function Order({ game, lang, asset, close, holding }) {
   const buy = kind === 'buy'
   function submit(event) {
     event.preventDefault()
+    const closeAll = !buy && event.nativeEvent.submitter?.value === 'close-all'
     mutation.mutate({
-      kind, symbol: asset.symbol, venue: asset.venue, quantity: Number(quantity),
+      kind, symbol: asset.symbol, venue: asset.venue,
+      ...(closeAll ? { close_all: true } : { quantity: Number(quantity) }),
     })
   }
   return <>
@@ -287,6 +289,8 @@ function Order({ game, lang, asset, close, holding }) {
           disabled={!close || mutation.isPending || (!buy && Number(holding?.quantity || 0) < 1)}>
           {buy ? (ko ? '매수 확인' : 'Confirm buy') : (ko ? '매도 확인' : 'Confirm sell')}
         </button>
+        {!buy && Number(holding?.quantity) > 0 && <button className="tm-button" value="close-all"
+          formNoValidate disabled={!close || mutation.isPending}>{ko ? '전량 매도' : 'Sell all shares'}</button>}
       </div>
     </form>
   </>
@@ -310,7 +314,7 @@ export function Portfolio() {
         {game.trades?.length ? <ul className="tm-list">{[...game.trades].reverse().map((trade, index) => <li key={index}>
           <div className="tm-row"><span><strong>{trade.name}</strong><small className={trade.kind === 'buy' ? 'tm-buy' : 'tm-sell'}>
             {trade.kind === 'buy' ? (ko ? '매수' : 'Buy') : (ko ? '매도' : 'Sell')}
-            {' · '}{trade.quantity.toLocaleString(lang)} {ko ? '주' : 'shares'}</small></span>
+            {' · '}{Number(trade.quantity).toLocaleString(lang)} {ko ? '주' : 'shares'}</small></span>
           <span className="tm-num">{money(trade.total, game.currency, lang)}</span></div>
         </li>)}</ul> : <p>{ko ? '체결된 주문이 없습니다.' : 'No filled orders.'}</p>}
       </Panel>
