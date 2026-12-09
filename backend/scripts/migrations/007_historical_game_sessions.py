@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -26,9 +27,17 @@ _spec.loader.exec_module(storage)
 
 def session_table_drift(conn: Connection, table) -> list[str]:
     drift = storage.table_drift(conn, table)
-    for key in inspect(conn).get_foreign_keys(table.name):
-        if key["referred_table"] == "users" and key["options"].get("ondelete") != "CASCADE":
-            drift.append(f"{table.name} account deletion does not cascade")
+    inspector = inspect(conn)
+    for key in inspector.get_foreign_keys(table.name):
+        if (key["referred_table"] in {"users", "historical_guests"}
+                and key["options"].get("ondelete") != "CASCADE"):
+            drift.append(f"{table.name} owner deletion does not cascade")
+    if table.name == "historical_game_sessions":
+        checks = {check["name"]: check["sqltext"] for check in inspector.get_check_constraints(table.name)}
+        expression = checks.get("ck_historical_game_sessions_one_owner", "")
+        normalized = re.sub(r"[\s()]+", "", expression).lower()
+        if normalized != "user_idisnull<>guest_idisnull":
+            drift.append(f"{table.name} requires an exclusive account or guest owner")
     return drift
 
 

@@ -33,7 +33,7 @@ historical_game_sessions = Table(
     historical_session_metadata,
     Column("id", Integer, primary_key=True),
     Column("user_id", ForeignKey(User.__table__.c.id, ondelete="CASCADE"), nullable=True),
-    Column("guest_id", ForeignKey(historical_guests.c.id), nullable=True),
+    Column("guest_id", ForeignKey(historical_guests.c.id, ondelete="CASCADE"), nullable=True),
     Column("dataset_version", ForeignKey(playable_windows.c.id), nullable=False),
     Column("title", String(80), nullable=False),
     Column("market", String(16), nullable=False),

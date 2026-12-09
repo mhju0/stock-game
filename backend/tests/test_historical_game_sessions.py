@@ -162,6 +162,7 @@ def test_postgres_account_deletion_cascades_historical_saves(pg_schema):
         ))
         conn.execute(historical_game_sessions.insert().values(**game_values(id=1, user_id=1)))
         conn.execute(historical_game_sessions.insert().values(**game_values(id=2, user_id=2)))
+        conn.execute(historical_game_sessions.insert().values(**game_values(id=3, guest_id=1)))
     with Session(engine) as db:
         owner = db.get(User, 1)
         assert delete_user(1, db, owner) == {"status": "success"}
