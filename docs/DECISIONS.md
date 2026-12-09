@@ -1172,3 +1172,20 @@ and lifecycle rules, allowing the live deployment to run before migration 007.
 One historical session has exactly one account or guest owner. Guest credentials
 are scoped to historical routes and stored only as digests. Transfer replaces
 the guest owner with the authenticated account in a single transaction.
+
+## 2026-12-09 — Historical fills, FX fallback, and saved results
+
+The server fills at a validated close using FX available by the close’s
+recorded publication time. Apply splits to held shares on their effective
+date using revisions known at that date. Use raw closes for valuation and
+execution. Close availability and FX stamps come from the admitted dataset.
+
+In a verified USD-fallback window, show the USD index return as a labeled
+reference. Leave the market star unscored when the fund and benchmark lack
+a common currency. Use the same start and end dates for all return
+calculations and save the results when the player ends the run.
+
+Move a guest’s games and invalidate their guest credential in one transaction.
+Any account can import only a guest credential it holds, and a repeat claim by
+the same account succeeds without moving data twice. Historical commands
+use a ledger added by migration 008 so migration 007 can ship independently.

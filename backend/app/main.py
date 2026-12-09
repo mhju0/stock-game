@@ -25,6 +25,7 @@ from app.routes.admin import router as admin_router
 from app.routes.analytics import router as analytics_router
 from app.routes.game import router as game_router
 from app.routes.history import router as history_router
+from app.routes.historical_games import router as historical_games_router
 from app.routes.users import router as users_router
 from app.routes.stocks import router as stocks_router
 from app.services.market_service import schedule_refresh
@@ -239,6 +240,7 @@ app.include_router(admin_router)
 app.include_router(analytics_router)
 app.include_router(game_router)
 app.include_router(history_router)
+app.include_router(historical_games_router)
 
 
 @app.get("/")
