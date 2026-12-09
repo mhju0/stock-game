@@ -15,7 +15,7 @@ const performance = {
   checks: { preserved: true, pace: false, benchmark: true }, stars: 2,
 }
 
-export async function installHistoricalFixture(page, { lang = 'en', theme = 'light', guide = false, guest = true } = {}) {
+export async function installHistoricalFixture(page, { lang = 'en', theme = 'light', guide = false, guest = true, onGuest } = {}) {
   await page.addInitScript(({ lang, theme, guide, guest }) => {
     localStorage.setItem('lang', lang)
     localStorage.setItem('stockGameTheme', theme)
@@ -39,7 +39,10 @@ export async function installHistoricalFixture(page, { lang = 'en', theme = 'lig
     const reply = (json, status = 200) => route.fulfill({ headers, json, status })
     if (method === 'OPTIONS') return route.fulfill({ status: 204, headers })
     if (path === `${root}/windows`) return reply({ windows: [window] })
-    if (path === `${root}/guest`) return reply({ credential: 'fixture-guest-is-not-a-production-credential' }, 201)
+    if (path === `${root}/guest`) {
+      onGuest?.()
+      return reply({ credential: 'fixture-guest-is-not-a-production-credential' }, 201)
+    }
     if (path === root && method === 'POST') {
       const body = request.postDataJSON()
       run = { ...run, title: body.title, date: body.blind ? null : run.date, blind: body.blind }

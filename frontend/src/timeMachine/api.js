@@ -39,11 +39,16 @@ export async function historicalRequest(path, { body, signal, method, scope, key
 }
 
 export async function startHistoricalGame(body) {
-  if (!historicalIdentity()) {
-    const { credential } = await historicalRequest(`${historicalPath}/guest`, { method: 'POST' })
-    localStorage.setItem(GUEST_KEY, credential)
+  const start = async () => {
+    if (!historicalIdentity()) {
+      const { credential } = await historicalRequest(`${historicalPath}/guest`, { method: 'POST' })
+      localStorage.setItem(GUEST_KEY, credential)
+    }
+    return historicalRequest(historicalPath, { body, scope: 'private' })
   }
-  return historicalRequest(historicalPath, { body, scope: 'private' })
+  if (historicalIdentity()) return start()
+  if (navigator.locks) return navigator.locks.request(GUEST_KEY, start)
+  throw new Error('This browser cannot safely create a shared guest save. Sign in to start.')
 }
 
 export async function transferHistoricalGames() {

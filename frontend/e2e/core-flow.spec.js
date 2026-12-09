@@ -273,12 +273,9 @@ test('completes the core trading review flow', async ({ page }, testInfo) => {
   await expect(page.locator('#main-content')).toHaveCSS('outline-style', 'none')
   await page.screenshot({ path: testInfo.outputPath('games-overview.png'), fullPage: true, animations: 'disabled' })
 
-  await page.getByRole('button', { name: 'Create new game' }).click()
-  const setupDialog = page.getByRole('dialog')
-  await expect(setupDialog).toBeVisible()
-  await expectDialogFocusTrap(page, setupDialog)
-  await page.keyboard.press('Escape')
-  await expect(setupDialog).toBeHidden()
+  await page.getByRole('link', { name: 'Create new game' }).click()
+  await expect(page).toHaveURL(/\/time-machine\/new$/)
+  await page.goto('/games')
 
   const activeCard = page.locator('.game-session-card').filter({ hasText: 'Active Strategy' })
   await expect(activeCard.getByRole('progressbar', { name: 'Game progress' })).toBeVisible()
@@ -424,12 +421,9 @@ test('keeps primary button hover and disabled text legible in both themes', asyn
   }
 })
 
-test('keeps create and trade dialogs scrollable in a short desktop viewport', async ({ page }) => {
+test('keeps the legacy trade dialog scrollable in a short desktop viewport', async ({ page }) => {
   await seedAuthenticatedUser(page)
   await page.setViewportSize({ width: 1024, height: 600 })
-  await page.goto('/games/new')
-  const setup = page.getByRole('dialog')
-  await expect(setup).toBeVisible()
   const expectViewportDialog = async (dialog) => {
     await expect.poll(() => dialog.evaluate((element) => {
       const rect = element.getBoundingClientRect()
@@ -440,8 +434,6 @@ test('keeps create and trade dialogs scrollable in a short desktop viewport', as
     await lastButton.scrollIntoViewIfNeeded()
     await expect(lastButton).toBeInViewport()
   }
-  await expectViewportDialog(setup)
-  await page.keyboard.press('Escape')
   await page.goto('/games/101/search?ticker=AAPL')
   await page.getByRole('button', { name: 'Open trade ticket' }).click()
   await expectViewportDialog(page.getByRole('dialog'))
@@ -580,9 +572,6 @@ for (const theme of ['dark', 'light']) {
     await page.goto('/games')
     await expect(page.getByRole('heading', { name: 'My Games' })).toBeVisible()
     await audit('games')
-    await page.getByRole('button', { name: 'Create new game' }).click()
-    await expect(page.getByRole('dialog')).toBeVisible()
-    await audit('create-dialog')
   })
 }
 
@@ -590,7 +579,8 @@ for (const width of [390, 1280]) {
   test(`places dialog backdrop above navigation at ${width}px`, async ({ page }) => {
     await seedAuthenticatedUser(page)
     await page.setViewportSize({ width, height: 800 })
-    await page.goto('/games/new')
+    await page.goto('/games/101/search?ticker=AAPL')
+    await page.getByRole('button', { name: 'Open trade ticket' }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
     await expect.poll(() => page.evaluate((viewportWidth) => {
       const point = viewportWidth < 1024 ? [40, window.innerHeight - 20] : [40, 40]

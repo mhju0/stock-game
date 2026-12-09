@@ -245,7 +245,6 @@ function AppLayout() {
                 <Route path="/watchlist" element={<ResolveGameRedirect section="watchlist" />} />
                 <Route path="/market" element={<Market />} />
                 <Route path="/games" element={<Games />} />
-                <Route path="/games/new" element={<Games startSetup />} />
                 <Route path="/games/:sessionId" element={<SessionGuard />}>
                   <Route index element={<Game />} />
                   <Route path="dashboard" element={<Dashboard />} />
@@ -307,6 +306,7 @@ function App() {
           <Routes>
             <Route path="/" element={<Navigate to="/time-machine" replace />} />
             <Route path="/time-machine/*" element={<TimeMachine />} />
+            <Route path="/games/new" element={<Navigate to="/time-machine/new" replace />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/*" element={

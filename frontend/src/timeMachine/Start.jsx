@@ -86,6 +86,7 @@ export function Setup() {
   const cache = useQueryClient()
   const [title, setTitle] = useState('')
   const [selected, setSelected] = useState('')
+  const [manualDate, setManualDate] = useState('')
   const [cash, setCash] = useState('')
   const [duration, setDuration] = useState('')
   const [god, setGod] = useState(false)
@@ -115,7 +116,7 @@ export function Setup() {
     if (!window || mutation.isPending) return
     mutation.mutate({
       window_id: window.id, title: fundName.trim(), starting_cash: startingCash, duration_days: Number(duration || era?.days || 365),
-      ...(date ? { start_date: date } : {}), random, blind, god_mode: god, daily,
+      ...(date || manualDate ? { start_date: date || manualDate } : {}), random, blind, god_mode: god, daily,
       ...(era ? { scenario_id: era.id } : {}),
     })
   }
@@ -130,11 +131,15 @@ export function Setup() {
           <label>{ko ? '펀드 이름' : 'Fund name'}<input maxLength="80" value={fundName}
             onChange={event => setTitle(event.target.value)} required /></label>
           <label>{ko ? '시장 및 통화' : 'Market and currency'}<select value={String(window.id)}
-            onChange={event => { setSelected(event.target.value); setCash('') }}>
+            onChange={event => { setSelected(event.target.value); setCash(''); setManualDate('') }}>
             {options.map(option => <option key={option.id} value={option.id}>
               {windowLabel(option, lang)} · {option.start_date} – {option.end_date}
             </option>)}
           </select></label>
+          {!date && !random && !daily && <label>{ko ? '시작일' : 'Start date'}
+            <input type="date" min={window.start_date} max={window.end_date} value={manualDate || window.start_date}
+              onChange={event => setManualDate(event.target.value)} required />
+          </label>}
           <label>{ko ? '시작 자금' : 'Starting cash'}
             <input type="number" min={minCash} max={maxCash} value={startingCash}
               onChange={event => setCash(event.target.value)} required />
@@ -174,7 +179,7 @@ export function Daily() {
   const query = useWindowList()
   return <>
     <Heading title={ko ? '오늘의 도전' : 'Daily challenge'}
-      subtitle={ko ? '같은 시장을 고르면 누구나 같은 날에 시작합니다.' : 'Players who choose the same market start on the same day.'} />
+      subtitle={ko ? '같은 데이터 구간을 고르면 누구나 같은 날에 시작합니다.' : 'Players who choose the same data window start on the same day.'} />
     {query.isPending || query.isError ? <Wait lang={lang} error={query.error} retry={query.refetch} />
       : <Panel title={ko ? '오늘의 펀드' : 'Today’s fund'}>
         {query.data.windows.length ? <LinkButton to={`${base}/new?daily=1`} primary>

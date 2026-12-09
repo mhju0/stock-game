@@ -133,7 +133,9 @@ export function Play() {
     ? (result.fund_return - result.benchmark_return) * 100 : null
   const marketLink = runPath(game.id, 'market')
   return <>
-    <Heading title={game.title} />
+    <Heading title={game.title}>
+      <Link className="tm-mobile-tools" to={runPath(game.id, 'god')}>God Mode</Link>
+    </Heading>
     <div className="tm-run-grid">
       <Panel className="tm-run-lead">
         <SamePeriod result={result} lang={lang} />
@@ -203,7 +205,7 @@ function useStock(game, future = false) {
   const { ticker } = useParams()
   const [params] = useSearchParams()
   const venue = params.get('venue')
-  const query = new URLSearchParams({ session_id: game.id })
+  const query = new URLSearchParams({ session_id: game.id, version: game.version })
   if (venue) query.set('venue', venue)
   if (future) query.set('future', 'true')
   return useHistoricalRead(`/history/${encodeURIComponent(ticker)}?${query}`)
@@ -214,11 +216,20 @@ export function Stock({ order = false }) {
   const ko = lang === 'ko'
   const [future, setFuture] = useState(false)
   const query = useStock(game, !order && Boolean(game.god_mode && future))
-  if (query.isPending || query.isError) return <Wait lang={lang} error={query.error} retry={query.refetch} />
-  const { asset, bars } = query.data
+  if (query.isPending || query.isError) return <>
+    <Wait lang={lang} error={query.error} retry={query.refetch} />
+    {future && <button type="button" className="tm-button" onClick={() => setFuture(false)}>
+      {ko ? '현재 가격 보기' : 'Return to current prices'}
+    </button>}
+  </>
+  const { asset, bars, as_of: asOf } = query.data
   const close = bars.at(-1)
   const holding = game.holdings?.find(item => item.symbol === asset.symbol && item.venue === asset.venue)
-  if (order) return <Order game={game} lang={lang} asset={asset} close={close} holding={holding} />
+  if (order) {
+    const expectedDate = game.date || game.elapsed_days
+    const datedClose = asOf === expectedDate && close?.date === asOf ? close : null
+    return <Order game={game} lang={lang} asset={asset} close={datedClose} holding={holding} />
+  }
   return <>
     <Heading title={asset.name} subtitle={asset.symbol !== asset.name ? `${asset.symbol} · ${asset.venue}` : null} />
     <Panel title={ko ? '가격 추이' : 'Price history'}>

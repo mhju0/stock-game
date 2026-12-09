@@ -46,3 +46,28 @@ test('reflows enlarged records and renders the self-hosted font', async ({ page 
   const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
   expect(scan.violations).toEqual([])
 })
+
+test('a changed clock does not enable an order with a previous close', async ({ page }) => {
+  await installHistoricalFixture(page)
+  await page.goto('/time-machine/games/23/order/000001')
+  const confirm = page.getByRole('button', { name: 'Confirm buy' })
+  await expect(confirm).toBeEnabled()
+  await page.getByRole('button', { name: 'Next day' }).click()
+  await expect(page.locator('.tm-clockbar strong')).toHaveText('Nov 4, 1997')
+  await expect(confirm).toBeDisabled()
+})
+
+test('two tabs share the first guest credential', async ({ page, context }) => {
+  const another = await context.newPage()
+  let guestCreations = 0
+  const options = { guest: false, onGuest: () => { guestCreations += 1 } }
+  await Promise.all([installHistoricalFixture(page, options), installHistoricalFixture(another, options)])
+  await Promise.all([
+    page.goto('/time-machine/new?random=1'),
+    another.goto('/time-machine/new?random=1'),
+  ])
+  await Promise.all([page, another].map(tab => tab.getByRole('button', { name: 'Start the game' }).click()))
+  await Promise.all([page, another].map(tab => expect(tab).toHaveURL(/\/time-machine\/games\/23$/)))
+  expect(guestCreations).toBe(1)
+  await another.close()
+})
