@@ -417,7 +417,7 @@ export function God() {
           mutation.mutate({ kind: 'god-cash', cash: cash ?? game.cash })
         }}>
           <label>{ko ? '펀드 현금' : 'Fund cash'} ({game.currency})
-            <input type="number" min="0" max="1000000000000" step="0.01" required
+            <input type="number" min="0" max="1000000000000" step="0.01" required disabled={mutation.isPending}
               value={cash ?? Number(game.cash)} onChange={event => setCash(event.target.value)} />
           </label>
           <button className="tm-button" disabled={mutation.isPending}>{ko ? '현금 적용' : 'Apply cash'}</button>
@@ -429,7 +429,7 @@ export function God() {
           mutation.mutate({ kind: 'god-jump', date: date || game.date })
         }}>
           <label>{ko ? '이동 날짜' : 'Destination date'}
-            <input type="date" min={game.start} max={game.end}
+            <input type="date" min={game.start} max={game.end} disabled={mutation.isPending}
               value={date ?? game.date} onChange={event => setDate(event.target.value)} required />
           </label>
           <p>{ko ? '이전 날짜로 이동해도 체결 내역은 유지됩니다.' : 'Rewinding keeps your filled orders.'}</p>
