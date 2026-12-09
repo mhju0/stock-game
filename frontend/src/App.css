@@ -2425,7 +2425,7 @@ p,
     position: fixed;
     right: 12px;
     bottom: calc(var(--workspace-tabs-height) + 1rem + env(safe-area-inset-bottom));
-    max-height: 60dvh;
+    max-height: min(60dvh, calc(100dvh - var(--workspace-tabs-height) - 2rem - env(safe-area-inset-bottom)));
     overflow-y: auto;
     left: 12px;
     display: grid;
@@ -2539,7 +2539,7 @@ p,
   .metric-grid:not(.game-card-metrics) { grid-template-columns: 1fr; }
 }
 
-@container (max-width: 13rem) {
+@container (max-width: 19rem) {
   .game-card-metrics { grid-template-columns: 1fr; }
 }
 

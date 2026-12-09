@@ -381,6 +381,25 @@ test('keeps the authenticated shell usable on a narrow screen', async ({ page },
   const skipLink = page.getByRole('link', { name: 'Skip to main content' })
   await skipLink.focus()
   await expect(skipLink).toBeVisible()
+
+  await page.route('**/game/sessions?include_all=true', route => route.fulfill({
+    json: { sessions: [{ ...activeSession, current_value_krw: 1_000_000_000_000 }] },
+  }))
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto('/games')
+  const amount = page.getByText('₩1,000,000,000,000', { exact: true })
+  await expect(amount).toBeVisible()
+  expect(await amount.evaluate(element => {
+    const text = document.createRange()
+    text.selectNodeContents(element)
+    return text.getClientRects().length
+  })).toBe(1)
+
+  await page.setViewportSize({ width: 320, height: 280 })
+  await page.addStyleTag({ content: 'html { font-size: 200% }' })
+  await page.getByText('More', { exact: true }).click()
+  await expect(page.locator('.mobile-more-menu')).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.mobile-more-menu').getByRole('link', { name: 'Analysis' })).toBeInViewport()
 })
 
 for (const [lang, labels] of [
