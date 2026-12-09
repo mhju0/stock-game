@@ -105,3 +105,11 @@ holdings, transactions and snapshots receive no writes. New tables use
 PostgreSQL RLS and revoke direct grants to PUBLIC and the Supabase API roles.
 Account deletion cascades to that account’s historical saves and claimed guest
 receipts. The application enables SQLite foreign-key checks on its connections.
+
+### 008 · Historical trading ledger
+
+After 007, check with `venv/bin/python scripts/migrations/008_historical_ledger.py`.
+Run with `--apply` after its own production backup and preflight. Run check-only
+again after applying. Only new position and command tables are created. An
+existing account deletion cascades through that account's historical games to
+their positions and command receipts.
