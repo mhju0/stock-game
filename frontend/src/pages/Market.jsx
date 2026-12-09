@@ -139,7 +139,7 @@ function Market() {
         <div className="empty-state">{t("common.loading")}</div>
       ) : error && !ranking ? (
         <div className="card" style={{ textAlign: 'center', padding: 40 }}>
-          <p style={{ color: 'var(--negative)', marginBottom: 12 }}>{t('common.loadError')}</p>
+          <p style={{ color: 'var(--danger)', marginBottom: 12 }}>{t('common.loadError')}</p>
           <button className="btn btn-primary" onClick={() => setAttempt(attempt + 1)}>{t('common.retry')}</button>
         </div>
       ) : stocks.length === 0 ? (

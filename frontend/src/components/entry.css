@@ -47,13 +47,7 @@ html:has(.entry-shell) { scroll-padding: 1rem 0; }
   line-height: 1.2;
 }
 
-.entry-header .tm-mark {
-  width: 1.75rem;
-  height: 1.75rem;
-  border-radius: .375rem;
-}
-
-.entry-header .tm-mark::after { width: .875rem; }
+.entry-brand { --stock-mark-size: 1.75rem; --stock-mark-radius: var(--tm-radius); }
 .entry-preferences { gap: .5rem; }
 
 .entry-preferences :is(.lang-toggle, .theme-toggle) {

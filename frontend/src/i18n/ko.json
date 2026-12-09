@@ -1,6 +1,5 @@
 {
   "common": {
-    "appName": "주식게임",
     "loading": "불러오는 중…",
     "error": "오류가 발생했어요",
     "confirm": "확인",
@@ -449,7 +448,6 @@
     "notFoundBody": "이 게임이 삭제되었거나 접근할 수 없어요.",
     "archiveConfirmTitle": "이 게임을 보관할까요?",
     "archiveConfirmBody": "'{{title}}' 게임을 지난 게임으로 보관하려고 해요. 보관하면 이 게임에서 거래와 환전을 더 이상 할 수 없어요. 관심 종목과 다른 게임에는 영향이 없어요.",
-    "workspaceEyebrow": "모의투자",
     "activeCount": "진행 중 {{count}}개",
     "historyCount": "지난 기록 {{count}}개",
     "progressLabel": "게임 진행률",

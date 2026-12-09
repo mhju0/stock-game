@@ -16,9 +16,9 @@ On desktop, the introduction and task card share a top edge. Stack them in readi
 
 ## Typography and color
 
-Self-host Pretendard Variable under the SIL Open Font License. Put Pretendard first in the historical surface's font stack. The app loads it from its own origin under the existing font-src rule. Use tabular numerals for money, dates and comparative figures. Use the same font family and sizing relationships in both languages. Let Korean and English labels wrap at 200% text size.
+Self-host Pretendard Variable under the SIL Open Font License. Put Pretendard first across the opening, historical screens and saved account games. The app loads it from its own origin under the existing font-src rule. Use tabular numerals for money, dates and comparative figures. Use the same font family and sizing relationships in both languages. Let Korean and English labels wrap at 200% text size.
 
-Light uses warm paper and white panels. Dark uses warm graphite with a lighter panel step. Keep controls and focus rings legible in both. In Korean, gains are red and losses blue. In English, gains are green and losses red. Preserve the sign and the label in both languages. Use neutral ink for the S&P 500 and separate semantic colors for order side. Ended results use light paper with an era-colored top band in both themes.
+Light uses warm paper and white panels. Dark uses warm graphite with a lighter panel step. Keep controls and focus rings legible in both. In Korean, gains are red and losses blue. In English, gains are green and losses red. Preserve the sign and the label in both languages. Use neutral ink for the S&P 500 and separate semantic colors for order side. Ended historical results use light paper with an era-colored top band in both themes.
 
 ## Historical workspaces
 
@@ -27,6 +27,12 @@ Light uses warm paper and white panels. Dark uses warm graphite with a lighter p
 - Order keeps the shares and estimated total visible. Put the confirmation action after those fields. Portfolio contains the current value, cash, holdings and fills.
 - Movers use one full-width column when only one direction has values. Ended screens distinguish the USD reference and the fund currency. Show annualised figures inside Details when applicable.
 - Records shows saved runs and eligible stars. KPI values and labels wrap and reflow as text grows, and an era's year appears once. Daily leads to its server-selected start. Settings hosts language, theme, sign-in and the explicit guest transfer.
+
+## Saved account games
+
+Use the Stock Time Machine wordmark and language and theme controls in the saved-game workspace. The wordmark leads to Welcome. My Games stays available in the navigation, and the selected game's existing routes provide trading, portfolio, analysis and records.
+
+Align the saved-game heading, cards and actions to the same gutter. Give active games a filled Continue button and ended games an outlined View button. Let player-entered titles wrap. Use compact two-column metrics when amounts and dates have enough room, and use one column at larger text sizes when needed. Keep portfolio and benchmark strokes neutral. Use dedicated status colors for errors and confirmations in both languages.
 
 ## Responsive and accessibility checks
 

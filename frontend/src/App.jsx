@@ -7,7 +7,8 @@ import { useSessionDetailQuery, useSessionListQuery } from "./query/queries";
 import { SessionPortfolioScope } from "./query/portfolioScope";
 import { gamePath, getSessionIdFromPath, sessionStatusLabelKey } from "./sessionRoutes";
 import ErrorBoundary from "./components/ErrorBoundary";
-import BrandMark from "./components/BrandMark";
+import StockBrand from "./components/StockBrand";
+import LanguageToggle from "./components/LanguageToggle";
 import DemoAccess from "./components/DemoAccess";
 import ThemeToggle from "./components/ThemeToggle";
 import { EntryNavigationContext } from "./components/entryNavigation";
@@ -114,7 +115,7 @@ function NavGlyph({ name }) {
 }
 
 function AppLayout() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { currentUserId, logout } = useContext(UserContext);
   const location = useLocation();
   const sessionId = getSessionIdFromPath(location.pathname);
@@ -156,12 +157,6 @@ function AppLayout() {
         { to: "/transactions", label: t("nav.transactions"), icon: "transactions" },
       ];
 
-  const toggleLanguage = () => {
-    const next = i18n.language === "ko" ? "en" : "ko";
-    localStorage.setItem("lang", next);
-    i18n.changeLanguage(next);
-  };
-
   const closeMobileMore = (event) => {
     event.currentTarget.closest("details")?.removeAttribute("open");
   };
@@ -175,10 +170,7 @@ function AppLayout() {
       <a className="skip-link" href="#main-content">{t("common.skipToContent")}</a>
 
       <aside className="app-sidebar">
-        <NavLink to="/games" className="sidebar-brand" aria-label={t("common.appName")}>
-          <BrandMark className="nav-logo" />
-          <span>{t("common.appName")}</span>
-        </NavLink>
+        <StockBrand className="sidebar-brand" />
 
         {selectedSession && (
           <NavLink to={selectedGameBase} className="sidebar-game-context">
@@ -215,9 +207,7 @@ function AppLayout() {
         <div className="sidebar-actions">
           <div className="sidebar-preferences">
             <ThemeToggle />
-            <button className="lang-toggle" onClick={toggleLanguage}>
-              {i18n.language === "ko" ? "EN" : "한국어"}
-            </button>
+            <LanguageToggle />
           </div>
           <button className="btn sidebar-logout" onClick={logout}>{t("auth.logout")}</button>
         </div>
@@ -225,15 +215,10 @@ function AppLayout() {
 
       <div className="app-workspace">
         <header className="mobile-header">
-          <NavLink to="/games" className="sidebar-brand" aria-label={t("common.appName")}>
-            <BrandMark className="nav-logo" />
-            <span>{t("common.appName")}</span>
-          </NavLink>
+          <StockBrand className="sidebar-brand" />
           <div className="mobile-header-actions">
             <ThemeToggle compact />
-            <button className="lang-toggle" onClick={toggleLanguage}>
-              {i18n.language === "ko" ? "EN" : "한국어"}
-            </button>
+            <LanguageToggle />
           </div>
         </header>
 

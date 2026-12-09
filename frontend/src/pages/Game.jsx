@@ -102,7 +102,7 @@ function Game() {
   if (screen === 'loading') return <p>{t('common.loading')}</p>
   if (screen === 'status-error') return (
     <div className="card" style={{ textAlign: 'center', padding: 40 }}>
-      <p style={{ color: 'var(--negative)', marginBottom: 12 }}>
+      <p style={{ color: 'var(--danger)', marginBottom: 12 }}>
         {errors.status?.message || t('common.loadError')}
       </p>
       <button className="btn btn-primary" onClick={actions.refresh}>{t('common.retry')}</button>
@@ -111,7 +111,7 @@ function Game() {
 
   if (screen === 'summary-error') return (
     <div className="card" style={{ textAlign: 'center', padding: 40 }}>
-      <p style={{ color: 'var(--negative)', marginBottom: 12 }}>
+      <p style={{ color: 'var(--danger)', marginBottom: 12 }}>
         {errors.summary?.message || t('common.loadError')}
       </p>
       <div style={{ display: 'flex', justifyContent: 'center', gap: 8 }}>
@@ -125,7 +125,7 @@ function Game() {
     if (screen === 'ended-result-error') {
       return (
         <div className="card" style={{ textAlign: 'center', padding: 40 }}>
-          <p style={{ color: 'var(--negative)', marginBottom: 12 }}>
+          <p style={{ color: 'var(--danger)', marginBottom: 12 }}>
             {errors.result?.message || t('common.loadError')}
           </p>
           <button className="btn btn-primary" onClick={actions.refresh}>{t('common.retry')}</button>
@@ -414,9 +414,8 @@ function Game() {
     <div>
       <div className="page-header overview-page-header">
         <div className="page-header-copy">
-          <div className="page-eyebrow">{t('game.overviewEyebrow')}</div>
           <h1 className="page-title">{t('game.title')}</h1>
-          <p className="page-subtitle">{t('game.subtitle')}</p>
+          <p className="page-subtitle">{status.title || t('game.subtitle')}</p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-primary" onClick={() => navigate(gamePath(sessionId, 'search'))}>
@@ -512,7 +511,7 @@ function Game() {
           </div>
         ) : performanceError ? (
           <div style={{ padding: '24px 0', textAlign: 'center' }}>
-            <p style={{ color: 'var(--negative)', marginBottom: 12 }}>
+            <p style={{ color: 'var(--danger)', marginBottom: 12 }}>
               {errors.performance?.message || t('common.loadError')}
             </p>
             <button className="btn btn-primary" onClick={actions.retryPerformance}>
@@ -558,10 +557,10 @@ function Game() {
                     labelStyle={{ fontSize: 12 }} contentStyle={{ borderRadius: 12, border: '1px solid var(--border)', fontSize: 13 }} />
                   <Legend />
                   <Line type="monotone" dataKey="portfolio" stroke="var(--accent)" strokeWidth={2}
-                    dot={mergedChartData.length <= 2 ? { r: 5, fill: 'var(--accent)', stroke: '#fff', strokeWidth: 2 } : false}
+                    dot={mergedChartData.length <= 2 ? { r: 5, fill: 'var(--accent)', stroke: 'var(--surface-panel)', strokeWidth: 2 } : false}
                     name={t('game.myPortfolio')} connectNulls isAnimationActive={false} />
                   <Line type="monotone" dataKey="benchmark" stroke="var(--text-secondary)" strokeWidth={1.5}
-                    dot={mergedChartData.length <= 2 ? { r: 4, fill: 'var(--text-secondary)', stroke: '#fff', strokeWidth: 2 } : false}
+                    dot={mergedChartData.length <= 2 ? { r: 4, fill: 'var(--text-secondary)', stroke: 'var(--surface-panel)', strokeWidth: 2 } : false}
                     strokeDasharray="4 4"
                     name={benchmarkIndex === 'SP500' ? 'S&P 500' : 'KOSPI'} connectNulls isAnimationActive={false} />
                 </LineChart>

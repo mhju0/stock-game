@@ -90,7 +90,7 @@ function Exchange() {
   if (loading) return <p>{t('common.loading')}</p>
   if (rateError || accountQuery.isError || !rate || !account) return (
     <div className="card" style={{ textAlign: 'center', padding: 40 }}>
-      <p style={{ color: 'var(--negative)', marginBottom: 12 }}>
+      <p style={{ color: 'var(--danger)', marginBottom: 12 }}>
         {rateError || accountQuery.error?.message || t('common.loadError')}
       </p>
       <button className="btn btn-primary" onClick={fetchData}>{t('common.retry')}</button>
@@ -200,7 +200,7 @@ function Exchange() {
         </button>
 
         {message && (
-          <p role={isSuccess ? 'status' : 'alert'} style={{ marginTop: 12, textAlign: 'center', color: isSuccess ? 'var(--positive)' : 'var(--negative)' }}>
+          <p role={isSuccess ? 'status' : 'alert'} style={{ marginTop: 12, textAlign: 'center', color: isSuccess ? 'var(--success)' : 'var(--danger)' }}>
             {message}
           </p>
         )}

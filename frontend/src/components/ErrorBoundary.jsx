@@ -19,7 +19,7 @@ class ErrorBoundary extends Component {
     if (this.state.hasError) {
       return (
         <div className="card" role="alert" style={{ textAlign: 'center', padding: 40, margin: 24 }}>
-          <p style={{ color: 'var(--negative)', marginBottom: 12, fontSize: 16, fontWeight: 600 }}>
+          <p style={{ color: 'var(--danger)', marginBottom: 12, fontSize: 16, fontWeight: 600 }}>
             {i18n.t('common.pageErrorTitle')}
           </p>
           <p style={{ color: 'var(--text-secondary)', fontSize: 13, marginBottom: 16 }}>

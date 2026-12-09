@@ -54,16 +54,17 @@ const postTradeAccount = {
   balance_usd: account.balance_usd - appleHolding.current_price,
 }
 
-async function seedAuthenticatedUser(page, username = 'test-user') {
-  await page.addInitScript((name) => {
+async function seedAuthenticatedUser(page, username = 'test-user', { lang = 'en', theme } = {}) {
+  await page.addInitScript(({ name, lang, theme }) => {
     const encode = (value) => btoa(JSON.stringify(value))
       .replaceAll('+', '-')
       .replaceAll('/', '_')
       .replaceAll('=', '')
     const token = `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: '7', username: name, exp: Math.floor(Date.now() / 1000) + 3600 })}.test`
     localStorage.setItem('stockGameToken', token)
-    localStorage.setItem('lang', 'en')
-  }, username)
+    localStorage.setItem('lang', lang)
+    if (theme) localStorage.setItem('stockGameTheme', theme)
+  }, { name: username, lang, theme })
 }
 
 async function installApiFixture(page) {
@@ -381,6 +382,46 @@ test('keeps the authenticated shell usable on a narrow screen', async ({ page },
   await skipLink.focus()
   await expect(skipLink).toBeVisible()
 })
+
+for (const [lang, labels] of [
+  ['en', { brand: 'Stock Time Machine', list: 'My Games', current: 'Current Game', resume: 'Continue', view: 'View' }],
+  ['ko', { brand: '주식 타임머신', list: '내 게임', current: '현재 게임', resume: '계속하기', view: '보기' }],
+]) {
+  for (const theme of ['light', 'dark']) {
+    test(`opens existing saved games in the shared theme in ${lang} and ${theme}`, async ({ page }) => {
+      await seedAuthenticatedUser(page, 'test-user', { lang, theme })
+
+      async function checkScreen(title) {
+        const heading = page.getByRole('heading', { level: 1, name: title })
+        await expect(heading).toBeVisible()
+        await expect(heading).toHaveCSS('font-family', /^Pretendard/)
+        await expect(page.getByRole('link', { name: labels.brand, exact: true })).toHaveAttribute('href', '/time-machine')
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width)
+      }
+
+      for (const width of [320, 390, 1440]) {
+        await page.setViewportSize({ width, height: width === 320 ? 380 : 900 })
+        await page.goto('/games')
+        await checkScreen(labels.list)
+        await page.locator('.skip-link').focus()
+        await page.keyboard.press('Enter')
+        await expect(page.locator('#main-content')).toBeFocused()
+
+        const active = page.getByRole('article').filter({ hasText: activeSession.title })
+        await active.getByRole('button', { name: labels.resume, exact: true }).click()
+        await expect(page).toHaveURL(/\/games\/101$/)
+        await checkScreen(labels.current)
+
+        await page.getByRole('link', { name: labels.list, exact: true }).click()
+        const ended = page.getByRole('article').filter({ hasText: archivedSession.title })
+        await ended.getByRole('button', { name: labels.view, exact: true }).click()
+        await expect(page).toHaveURL(/\/games\/202$/)
+        await checkScreen(archivedSession.title)
+      }
+    })
+  }
+}
 
 test('respects reduced motion in the authenticated route stage', async ({ page }) => {
   await seedAuthenticatedUser(page)

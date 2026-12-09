@@ -1275,3 +1275,14 @@ Sign-in from Welcome uses the existing account games destination. Sign-in
 from Time Machine Settings returns to Settings, where guest transfer remains
 an explicit action. Keep the read-only demo available from the standard
 form and keep demo maintenance sign-in separate.
+
+## 2026-12-10 — Stock Time Machine saved-game workspace
+
+Open with the time-machine question about beating the market in both
+languages. Use shared Round 7 visuals for the existing saved-game list,
+active and ended game screens, and the pages linked from them. The wordmark
+returns to Welcome. My Games remains the direct route to saved account
+games. The saved-game cards use a filled Continue action for active games
+and an outlined View action for ended games. Apply local market colors to
+financial gains and losses and use dedicated colors for order sides and
+system feedback.

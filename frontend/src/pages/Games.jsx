@@ -91,12 +91,12 @@ function GameSessionCard({ session, locale, onOpen, onManage, t }) {
   const progress = gameProgressPercent(session)
 
   return (
-    <article className={`card game-session-card ${isPlayable ? 'game-session-card-active' : 'game-session-card-history'}`}>
+    <article className="card game-session-card">
       <div className="game-card-topline">
         <div className="game-card-title-group">
-          <div className="game-card-title">
+          <h3 className="game-card-title">
             {session.title || t('games.cardTitle')}
-          </div>
+          </h3>
           <div className="game-card-date">
             {t('games.startedAt', { date: formatDateTime(session.start_date, locale, false) })}
           </div>
@@ -161,7 +161,7 @@ function GameSessionCard({ session, locale, onOpen, onManage, t }) {
         </div>
       </div>
 
-      <button type="button" className="btn btn-primary game-open-btn" onClick={onOpen}>
+      <button type="button" className={`btn game-open-btn${isPlayable ? ' btn-primary' : ''}`} onClick={onOpen}>
         <span>{isPlayable ? t('games.continue') : t('games.view')}</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M5 12h14M13 6l6 6-6 6" />
@@ -469,7 +469,6 @@ function Games() {
     <div>
       <div className="page-header games-page-header">
         <div className="page-header-copy">
-          <div className="page-eyebrow">{t('games.workspaceEyebrow')}</div>
           <h1 className="page-title">
             {t('games.title')}
           </h1>

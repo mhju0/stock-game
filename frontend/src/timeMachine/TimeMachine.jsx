@@ -1,3 +1,4 @@
+import StockBrand from '../components/StockBrand'
 import { dateLabel, useLanguage } from './labels'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useOutletContext, useParams } from 'react-router-dom'
@@ -91,7 +92,6 @@ function Shell() {
     [`${base}/daily`, ko ? '오늘의 도전' : 'Daily', 'daily'],
     [`${base}/settings`, ko ? '설정' : 'Settings', 'settings'],
   ]
-  const title = ko ? '주식 타임머신' : 'Stock Time Machine'
   const navItem = ([to, label, icon]) => <NavLink key={to} to={to} end>
     <Icon name={icon} /><span>{label}</span>
   </NavLink>
@@ -99,7 +99,7 @@ function Shell() {
   return <div className="time-machine" lang={lang}>
     <a className="tm-skip" href="#tm-main">{ko ? '본문 바로가기' : 'Skip to content'}</a>
     <aside className="tm-side">
-      <Link className="tm-brand" to={base}><span className="tm-mark" aria-hidden="true" />{title}</Link>
+      <StockBrand />
       <nav aria-label={ko ? '주 메뉴' : 'Main navigation'}>
         {workspace.map(navItem)}
         {gameId && navItem([runPath(gameId, 'god'), 'God Mode', 'god'])}
@@ -109,8 +109,7 @@ function Shell() {
         {ko ? '게임 방법' : 'How to play'}
       </button>
     </aside>
-    <header className="tm-mobile-brand"><Link className="tm-brand" to={base}>
-      <span className="tm-mark" aria-hidden="true" />{title}</Link></header>
+    <header className="tm-mobile-brand"><StockBrand /></header>
     <main ref={main} tabIndex={-1} id="tm-main" className="tm-main">
       <Outlet />
     </main>
