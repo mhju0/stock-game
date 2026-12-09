@@ -208,7 +208,8 @@ test('registers and manages a saved legacy game through the public authenticatio
   await page.getByRole('button', { name: 'Manage Renamed review', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Archive game' }).click()
   await page.getByRole('dialog', { name: 'Archive this game?' }).getByRole('button', { name: 'Archive game' }).click()
-  await expect(page.locator('.game-session-card-history')).toContainText('Renamed review')
+  const history = page.getByRole('region', { name: 'Past Games' })
+  await expect(history.getByRole('heading', { name: 'Renamed review', exact: true })).toBeVisible()
   expect(mutations[1]).toEqual({ method: 'PATCH', payload: { status: 'archived' } })
 
   await page.getByRole('button', { name: 'Manage Renamed review', exact: true }).click()

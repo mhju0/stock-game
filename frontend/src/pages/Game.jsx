@@ -499,7 +499,7 @@ function Game() {
         </div>
 
         {benchmarkError && (
-          <div role="alert" className="negative">
+          <div role="alert" className="form-error">
             <p>{benchmarkError}</p>
             <button type="button" className="btn" onClick={() => setBenchmarkRetry(value => value + 1)}>{t('common.retry')}</button>
           </div>
