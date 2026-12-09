@@ -185,10 +185,13 @@ def active_data(market, *, include_movers=True):
     value, _, holdings = valuation(market)
     days = calendar(market, game["sim_start"], market.day)
     performance = score(market, days=len(days), traded=bool(trades))
-    points = [
-        {"date": market.label_date(row["sim_date"]), **json.loads(row["receipt"])}
-        for row in receipts if row["kind"] == "advance"
-    ]
+    points = {}
+    for row in receipts:
+        day = row["sim_date"]
+        if row["kind"] == "god-jump":
+            points = {point_day: point for point_day, point in points.items() if point_day <= day}
+        if row["kind"] in {"advance", "god-jump", "god-cash"}:
+            points[day] = {"date": market.label_date(day), **json.loads(row["receipt"])}
     movers = []
     if include_movers:
         universe = market.universe()
@@ -202,7 +205,7 @@ def active_data(market, *, include_movers=True):
             "down": [row for row in reversed(movers) if row["change"] < 0][:3],
         },
         "holdings": holdings, "trades": trades, "value": value,
-        "performance": performance, "points": points,
+        "performance": performance, "points": list(points.values()),
     }
 
 
@@ -272,10 +275,15 @@ def apply_splits(market, target):
     held = {position["instrument_id"]: position for position in positions(market)}
     if not held:
         return
-    splits = market.splits(held, market.day, target)
+    rewinding = target < market.day
+    first, last = sorted((market.day, target))
+    splits = market.splits(held, first, last)
+    if rewinding:
+        splits.reverse()
     quantities = {instrument_id: row["quantity"] for instrument_id, row in held.items()}
     for row in splits:
-        quantities[row.instrument_id] *= Decimal(row.numerator) / row.denominator
+        factor = Decimal(row.numerator) / row.denominator
+        quantities[row.instrument_id] *= 1 / factor if rewinding else factor
     for instrument_id, quantity in quantities.items():
         if quantity != held[instrument_id]["quantity"]:
             market.db.execute(update(POSITIONS).where(
@@ -293,10 +301,31 @@ def advance(market, command):
     else:
         horizon = market.day + timedelta(days={"day": 1, "week": 7, "month": 30}[command.step])
         target = next((day for day in days if day >= horizon), days[-1])
+    return move_clock(market, target)
+
+
+def move_clock(market, target):
     apply_splits(market, target)
     next_market = replace(market, day=target)
     value, _, _ = valuation(next_market)
     return {"sim_date": target}, {"value": value}
+
+
+def god_tool(market, command):
+    game = market.session
+    if not game["god_mode"] or not game["god_used"] or game["blind"]:
+        raise HTTPException(status_code=403, detail="God Mode is required for this command")
+    if command.kind == "god-cash":
+        changes = {"cash": amount(command.cash), "frozen_fx_cash": None}
+        next_market = replace(market, session={**game, **changes})
+        value, _, _ = valuation(next_market)
+        return changes, {"value": value}
+    if not game["sim_start"] <= command.date <= game["sim_end"]:
+        raise HTTPException(status_code=422, detail="Choose a date inside the game")
+    days = calendar(market, command.date, game["sim_end"])
+    if not days:
+        raise HTTPException(status_code=422, detail="No trading day is available after this date")
+    return move_clock(market, days[0])
 
 
 def execute(db, owner, game_id, command, key):
@@ -331,6 +360,8 @@ def execute(db, owner, game_id, command, key):
             if game["blind"]:
                 raise HTTPException(status_code=409, detail="God Mode cannot be enabled during a blind run")
             changes, receipt = {"god_mode": command.enabled, "god_used": game["god_used"] or command.enabled}, {}
+        elif command.kind in {"god-cash", "god-jump"}:
+            changes, receipt = god_tool(market, command)
         elif command.kind == "finish":
             stats = active_data(replace(market, session={**game, "status": "completed"}), include_movers=False)
             result = {

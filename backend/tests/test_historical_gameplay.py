@@ -171,3 +171,28 @@ def test_daily_keeps_original_attempt_after_guest_import(gameplay):
     assert resume.status_code == 201
     assert resume.json()["id"] == account["id"]
     assert client.get(f"{API}/{saved['id']}", headers=headers).status_code == 200
+
+
+def test_unranked_god_tools_preserve_fills_and_rewind_the_chart(gameplay):
+    client = gameplay
+    auth = bearer()
+    game = client.post(API, json=setup_body(), headers=auth).json()
+    game_id = game["id"]
+    cash = {"kind": "god-cash", "cash": 100_000_000, "version": 1}
+    assert send(client, game_id, "forbidden-cash", cash, auth).status_code == 403
+    actions = (
+        {"kind": "buy", "symbol": "000001", "quantity": 4},
+        {"kind": "god", "enabled": True},
+        {"kind": "advance", "step": "week"},
+        {"kind": "god-cash", "cash": 100_000_000},
+        {"kind": "god-jump", "date": game["start"]},
+    )
+    for seq, action in enumerate(actions, start=1):
+        response = send(client, game_id, f"god-tool-{seq}", {**action, "version": seq}, auth)
+        assert response.status_code == 200, response.json()
+    detail = client.get(f"{API}/{game_id}", headers=auth).json()
+    assert detail["date"] == game["start"]
+    assert float(detail["cash"]) == 100_000_000
+    assert len(detail["trades"]) == 1
+    assert all(point["date"] <= game["start"] for point in detail["points"])
+    assert detail["performance"]["stars"] is None

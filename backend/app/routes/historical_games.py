@@ -76,6 +76,16 @@ class HistoricalGod(HistoricalVersion):
     enabled: bool
 
 
+class HistoricalGodCash(HistoricalVersion):
+    kind: Literal["god-cash"]
+    cash: Decimal = Field(ge=0, le=1_000_000_000_000, decimal_places=2)
+
+
+class HistoricalGodJump(HistoricalVersion):
+    kind: Literal["god-jump"]
+    date: date
+
+
 class HistoricalFinish(HistoricalVersion):
     kind: Literal["finish"]
     confirm: Literal[True]
@@ -86,7 +96,8 @@ class HistoricalArchive(HistoricalVersion):
 
 
 HistoricalCommand = Annotated[
-    HistoricalOrder | HistoricalAdvance | HistoricalGod | HistoricalFinish | HistoricalArchive,
+    HistoricalOrder | HistoricalAdvance | HistoricalGod | HistoricalGodCash | HistoricalGodJump
+    | HistoricalFinish | HistoricalArchive,
     Field(discriminator="kind"),
 ]
 GuestHeader = Annotated[str, Header(alias="X-Historical-Guest", min_length=32, max_length=128)]
