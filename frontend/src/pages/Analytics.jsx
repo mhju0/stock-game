@@ -539,6 +539,7 @@ function Analytics() {
                 </Pie>
                 <Tooltip
                   formatter={(value, name) => [`${Number(value).toFixed(1)}%`, name]}
+                  itemStyle={{ color: 'var(--text-primary)' }}
                   contentStyle={{ borderRadius: 12, border: '1px solid var(--border)', fontSize: 13, background: 'var(--card-bg)' }}
                 />
               </PieChart>

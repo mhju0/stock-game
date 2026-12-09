@@ -532,8 +532,11 @@ test('shows complete Portfolio loss amounts at 375px', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
-test('removes reduced-motion delays and allocation pie animation', async ({ page }) => {
-  await seedAuthenticatedUser(page)
+test('keeps the allocation chart steady with reduced motion and its tooltip readable', async ({ page }) => {
+  await seedAuthenticatedUser(page, 'test-user', { theme: 'dark' })
+  await page.route('**/game/sessions/101/analytics/by-sector', route => route.fulfill({
+    json: [{ sector: 'Technology', allocation_pct: 50 }, { sector: 'Energy', allocation_pct: 50 }],
+  }))
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/games/101/analytics')
   await expect(page.getByRole('heading', { name: 'Analysis' })).toBeVisible()
@@ -544,11 +547,16 @@ test('removes reduced-motion delays and allocation pie animation', async ({ page
   const stock = page.locator('.interactive-card-button').first()
   await stock.hover()
   await expect(stock).toHaveCSS('transform', 'none')
-  await expect(page.locator('.recharts-pie-sector')).toHaveCount(1)
+  const sectors = page.locator('.recharts-pie-sector')
+  await expect(sectors).toHaveCount(2)
   const pie = page.locator('.chart-visual').last()
   const first = await pie.screenshot({ animations: 'disabled' })
   const second = await pie.screenshot({ animations: 'disabled' })
   expect(second.equals(first)).toBe(true)
+  await sectors.nth(1).locator('path').hover()
+  const tooltip = pie.locator('.recharts-tooltip-item').filter({ hasText: 'Energy' })
+  await expect(tooltip).toBeVisible()
+  await expect(tooltip).toHaveCSS('color', 'rgb(238, 236, 234)')
 })
 
 test('starts a newly selected workspace at the page heading', async ({ page }) => {
