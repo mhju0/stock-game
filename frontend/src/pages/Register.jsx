@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 import { apiPost } from '../api'
 import { setToken } from '../auth'
 import { isStrongPassword } from '../utils/passwordPolicy'
-import AuthShell from '../components/AuthShell'
+import AuthShell, { AuthError } from '../components/AuthShell'
 
 function Register() {
   const { t } = useTranslation()
@@ -15,9 +15,13 @@ function Register() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const origin = useRef(null)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    const form = e.currentTarget
+    const formPath = window.location.pathname
+    origin.current = document.activeElement
     setError('')
     if (!username.trim() || !password || !confirmPassword) {
       setError(t('auth.fillAllFields'))
@@ -33,6 +37,7 @@ function Register() {
     }
     setLoading(true)
     const data = await apiPost('/auth/register', { username: username.trim(), password }, setError)
+    if (!form.isConnected || window.location.pathname !== formPath) return
     setLoading(false)
     if (data && data.access_token) {
       setToken(data.access_token)
@@ -52,23 +57,22 @@ function Register() {
       )}
     >
       <form onSubmit={handleSubmit} className="auth-form">
-        <div>
-          <label htmlFor="register-username" className="form-label">{t('auth.username')}</label>
-          <input id="register-username" className="input" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" placeholder={t('auth.username')} autoFocus />
+        <div className="auth-field">
+          <label htmlFor="register-username">{t('auth.username')}</label>
+          <input id="register-username" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" />
         </div>
-        <div>
-          <label htmlFor="register-password" className="form-label">{t('auth.password')}</label>
-          <input id="register-password" className="input" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder={t('auth.password')} autoComplete="new-password" />
-          <p className="form-helper">{t('auth.passwordRequirements')}</p>
+        <div className="auth-field">
+          <label htmlFor="register-password">{t('auth.password')}</label>
+          <input id="register-password" type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" aria-describedby="register-password-hint" />
+          <p id="register-password-hint" className="form-helper">{t('auth.passwordRequirements')}</p>
         </div>
-        <div>
-          <label htmlFor="register-confirm-password" className="form-label">{t('auth.confirmPassword')}</label>
-          <input id="register-confirm-password" className="input" type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder={t('auth.confirmPassword')} autoComplete="new-password" />
+        <div className="auth-field">
+          <label htmlFor="register-confirm-password">{t('auth.confirmPassword')}</label>
+          <input id="register-confirm-password" type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} autoComplete="new-password" />
+          {error && <AuthError origin={origin}>{error}</AuthError>}
         </div>
 
-        {error && <p className="auth-error" role="alert">{error}</p>}
-
-        <button type="submit" className="btn btn-primary auth-submit" disabled={loading}>
+        <button type="submit" className="tm-button tm-primary auth-submit" disabled={loading}>
           {loading ? t('common.loading') : t('auth.register')}
         </button>
       </form>

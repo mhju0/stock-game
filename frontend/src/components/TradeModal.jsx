@@ -310,7 +310,7 @@ function TradeModal({
             <p>{t("stock.loadingDetails")}</p>
           </div>
         ) : !stock || stock.error ? (
-          <p role={message ? "alert" : undefined} style={{ color: message ? 'var(--negative)' : 'var(--text-secondary)' }}>
+          <p role={message ? "alert" : undefined} style={{ color: message ? 'var(--danger)' : 'var(--text-secondary)' }}>
             {message || t("stock.notFound")}
           </p>
         ) : (
@@ -473,7 +473,7 @@ function TradeModal({
                   marginTop: 12,
                   textAlign: "center",
                   fontSize: 14,
-                  color: isSuccess ? 'var(--positive)' : 'var(--negative)',
+                  color: isSuccess ? 'var(--success)' : 'var(--danger)',
                 }}
               >
                 {message}

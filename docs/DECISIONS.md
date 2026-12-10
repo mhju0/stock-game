@@ -1263,3 +1263,26 @@ counterfactual. These commands share the existing version and idempotency
 boundary. The cash and date fields stay disabled while a God Mode command
 is pending so a completed save cannot clear the next edit. A run that used
 God Mode stays out of ranked records.
+
+## 2026-12-10 — Shared Stock Time Machine entry and sign-in
+
+Use one public entry layout for Welcome, Sign In and Register. Keep Round 7's
+date and random choices when periods are playable. When there are no
+qualified periods, explain what the game does and lead with access to saved
+account games. Time Machine saves remain reachable from Welcome.
+
+Sign-in from Welcome uses the existing account games destination. Sign-in
+from Time Machine Settings returns to Settings, where guest transfer remains
+an explicit action. Keep the read-only demo available from the standard
+form and keep demo maintenance sign-in separate.
+
+## 2026-12-10 — Stock Time Machine saved-game workspace
+
+Open with the time-machine question about beating the market in both
+languages. Use shared Round 7 visuals for the existing saved-game list,
+active and ended game screens, and the pages linked from them. The wordmark
+returns to Welcome. My Games remains the direct route to saved account
+games. The saved-game cards use a filled Continue action for active games
+and an outlined View action for ended games. Apply local market colors to
+financial gains and losses and use dedicated colors for order sides and
+system feedback.

@@ -20,7 +20,7 @@ import { gamePath, isSessionEnded } from '../sessionRoutes'
 
 // Cohesive categorical palette (cobalt-led, muted) for the allocation pie —
 // distinct hues without the iOS-rainbow look, avoiding pnl green/red.
-const COLORS = ['#2d5fe3', '#e0873a', '#3fa090', '#8a6fd1', '#5b86f5', '#b0a03f', '#6b7d8f', '#cf6f7e']
+const COLORS = ['#546d7e', '#a16a37', '#4f827d', '#887399', '#927e49', '#567e52', '#6d7278', '#aa6273']
 
 function Analytics() {
   const { t, i18n } = useTranslation()
@@ -213,7 +213,7 @@ function Analytics() {
     !Array.isArray(performance.snapshots)
   ) return (
     <div className="card" style={{ textAlign: 'center', padding: 40 }}>
-      <p style={{ color: 'var(--negative)', marginBottom: 12 }}>
+      <p style={{ color: 'var(--danger)', marginBottom: 12 }}>
         {performance?.valuation_available === false ? t('common.valuationUnavailable') : analyticsError?.message || t('common.loadError')}
       </p>
       <p style={{ color: 'var(--text-secondary)', fontSize: 13, marginBottom: 16 }}>{t('analytics.retryBody')}</p>
@@ -539,6 +539,7 @@ function Analytics() {
                 </Pie>
                 <Tooltip
                   formatter={(value, name) => [`${Number(value).toFixed(1)}%`, name]}
+                  itemStyle={{ color: 'var(--text-primary)' }}
                   contentStyle={{ borderRadius: 12, border: '1px solid var(--border)', fontSize: 13, background: 'var(--card-bg)' }}
                 />
               </PieChart>

@@ -1,67 +1,13 @@
-@font-face {
-  font-family: Pretendard;
-  src: url('/fonts/PretendardVariable.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 45 920;
-  font-display: swap;
-}
-
 .time-machine {
-  --tm-chrome: #eeecea;
-  --tm-bg: #f6f4f2;
-  --tm-panel: #fff;
-  --tm-muted-panel: #f9f7f5;
-  --tm-line: #dedbd7;
-  --tm-control: #847c75;
-  --tm-ink: #191817;
-  --tm-muted: #535251;
-  --tm-dim: #656361;
-  --tm-invert: #fff;
-  --tm-up: #af2128;
-  --tm-down: #1057ac;
-  --tm-buy: #255174;
-  --tm-sell: #84541a;
-  --tm-era: #006b75;
-  --tm-radius: .375rem;
   --tm-tabs-height: 4.25rem;
   --tm-clock-height: 7rem;
   display: grid;
   grid-template-columns: 15rem minmax(0, 1fr);
   min-height: 100dvh;
-  color-scheme: light;
   color: var(--tm-ink);
   background: var(--tm-bg);
-  font: 400 1rem/1.5 Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, sans-serif;
+  font: 400 1rem/1.5 var(--tm-font);
   overflow-wrap: anywhere;
-}
-
-:root[data-theme='dark'] .time-machine {
-  --tm-chrome: #100e0b;
-  --tm-bg: #161512;
-  --tm-panel: #1d1b19;
-  --tm-muted-panel: #282522;
-  --tm-line: #413d38;
-  --tm-control: #827e77;
-  --tm-ink: #eeecea;
-  --tm-muted: #c4c0ba;
-  --tm-dim: #a9a59f;
-  --tm-invert: #100e0b;
-  --tm-up: #ff8789;
-  --tm-down: #87bcfa;
-  --tm-buy: #96c4e4;
-  --tm-sell: #f3b979;
-  --tm-era: #82c7cd;
-  color-scheme: dark;
-}
-
-.time-machine[lang='en'] {
-  --tm-up: #146535;
-  --tm-down: #af2128;
-}
-
-:root[data-theme='dark'] .time-machine[lang='en'] {
-  --tm-up: #81d29a;
-  --tm-down: #ff8789;
 }
 
 .time-machine :is(h1, h2, h3, p, dl, dd) { margin: 0; }
@@ -161,8 +107,6 @@
   text-decoration: none;
   font-weight: 750;
 }
-.tm-mark { width: 1.125rem; height: 1.125rem; border-radius: .18rem; background: var(--tm-ink); flex: none; display: grid; place-items: center; }
-.tm-mark::after { content: ''; width: .55rem; height: 2px; background: var(--tm-invert); }
 .tm-side nav { margin-top: 1rem; display: grid; gap: .15rem; }
 .time-machine nav a {
   min-height: 2.75rem;
@@ -202,7 +146,6 @@
   font-weight: 820;
 }
 .tm-choice-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: .5rem; }
-.tm-choice > a { align-self: end; margin-top: auto; }
 .tm-eras { display: grid; gap: .6rem; margin-top: 1.65rem; }
 .tm-eras > .tm-list { border: 1px solid var(--tm-line); border-radius: var(--tm-radius); background: var(--tm-panel); }
 .tm-era-row { display: grid; grid-template-columns: minmax(3rem, .18fr) minmax(0, 1fr) auto; align-items: center; min-height: 3.5rem; gap: .75rem; padding: .55rem 1rem; text-decoration: none; }

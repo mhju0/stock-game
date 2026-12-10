@@ -154,7 +154,7 @@ function Watchlist() {
   if (isError) {
     return (
       <div className="card" style={{ textAlign: 'center', padding: 40 }}>
-        <p style={{ color: 'var(--negative)', marginBottom: 12 }}>{t('common.loadError')}</p>
+        <p style={{ color: 'var(--danger)', marginBottom: 12 }}>{t('common.loadError')}</p>
         <button className="btn btn-primary" onClick={() => refetchWatchlist()}>{t('common.retry')}</button>
       </div>
     );
@@ -180,7 +180,7 @@ function Watchlist() {
   return (
     <div>
       {watchlistHeader}
-      {removeError && <p role="alert" className="negative">{removeError}</p>}
+      {removeError && <p role="alert" className="form-error">{removeError}</p>}
 
       <WatchlistSection
         title={t('watchlist.koreaSection')}

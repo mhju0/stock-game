@@ -101,7 +101,7 @@ function Portfolio() {
   if (loading) return <p>{t('common.loading')}</p>
   if (accountQuery.isError || holdingsQuery.isError || !account) return (
     <div className="card" style={{ textAlign: 'center', padding: 40 }}>
-      <p style={{ color: 'var(--negative)', marginBottom: 12 }}>
+      <p style={{ color: 'var(--danger)', marginBottom: 12 }}>
         {accountQuery.error?.message || holdingsQuery.error?.message || t('common.loadError')}
       </p>
       <button className="btn btn-primary" onClick={fetchData}>{t('common.retry')}</button>

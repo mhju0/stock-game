@@ -54,16 +54,17 @@ const postTradeAccount = {
   balance_usd: account.balance_usd - appleHolding.current_price,
 }
 
-async function seedAuthenticatedUser(page, username = 'test-user') {
-  await page.addInitScript((name) => {
+async function seedAuthenticatedUser(page, username = 'test-user', { lang = 'en', theme } = {}) {
+  await page.addInitScript(({ name, lang, theme }) => {
     const encode = (value) => btoa(JSON.stringify(value))
       .replaceAll('+', '-')
       .replaceAll('/', '_')
       .replaceAll('=', '')
     const token = `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: '7', username: name, exp: Math.floor(Date.now() / 1000) + 3600 })}.test`
     localStorage.setItem('stockGameToken', token)
-    localStorage.setItem('lang', 'en')
-  }, username)
+    localStorage.setItem('lang', lang)
+    if (theme) localStorage.setItem('stockGameTheme', theme)
+  }, { name: username, lang, theme })
 }
 
 async function installApiFixture(page) {
@@ -380,7 +381,99 @@ test('keeps the authenticated shell usable on a narrow screen', async ({ page },
   const skipLink = page.getByRole('link', { name: 'Skip to main content' })
   await skipLink.focus()
   await expect(skipLink).toBeVisible()
+
+  await page.route('**/game/sessions?include_all=true', route => route.fulfill({
+    json: { sessions: [{ ...activeSession, current_value_krw: 1_000_000_000_000 }] },
+  }))
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 720 })
+    await page.goto('/games')
+    const amount = page.getByText('₩1,000,000,000,000', { exact: true })
+    await expect(amount).toBeVisible()
+    expect(await amount.evaluate(element => {
+      const text = document.createRange()
+      text.selectNodeContents(element)
+      return text.getClientRects().length
+    })).toBe(1)
+  }
+
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.addStyleTag({ content: 'html { font-size: 200% }' })
+  await page.getByRole('button', { name: 'Continue', exact: true }).focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByRole('button', { name: 'Manage Active Strategy' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Manage Active Strategy' })).toBeInViewport()
+
+  const more = page.locator('.mobile-more > summary')
+  const menu = page.locator('.mobile-more-menu')
+  await page.setViewportSize({ width: 390, height: 260 })
+  await more.click()
+  await expect(menu).toBeInViewport({ ratio: 1 })
+  await more.click()
+
+  await page.setViewportSize({ width: 320, height: 220 })
+  await more.click()
+  await expect(menu.getByRole('link', { name: 'Analysis' })).toBeInViewport()
+  await more.click()
+
+  await page.setViewportSize({ width: 390, height: 220 })
+  await more.focus()
+  await expect(more).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(menu).toBeVisible()
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await expect(more).toBeInViewport({ ratio: 1 })
+  for (const name of ['Analysis', 'Watchlist', 'Market', 'FX Exchange', 'Transactions']) {
+    await page.keyboard.press('Tab')
+    const link = menu.getByRole('link', { name, exact: true })
+    await expect(link).toBeFocused()
+    await expect(link).toBeInViewport()
+  }
+  await page.keyboard.press('Tab')
+  const logout = menu.getByRole('button', { name: 'Log Out' })
+  await expect(logout).toBeFocused()
+  await expect(logout).toBeInViewport()
 })
+
+for (const [lang, labels] of [
+  ['en', { brand: 'Stock Time Machine', list: 'My Games', current: 'Current Game', resume: 'Continue', view: 'View' }],
+  ['ko', { brand: '주식 타임머신', list: '내 게임', current: '현재 게임', resume: '계속하기', view: '보기' }],
+]) {
+  for (const theme of ['light', 'dark']) {
+    test(`opens existing saved games in the shared theme in ${lang} and ${theme}`, async ({ page }) => {
+      await seedAuthenticatedUser(page, 'test-user', { lang, theme })
+
+      async function checkScreen(title) {
+        const heading = page.getByRole('heading', { level: 1, name: title })
+        await expect(heading).toBeVisible()
+        await expect(heading).toHaveCSS('font-family', /^Pretendard/)
+        await expect(page.getByRole('link', { name: labels.brand, exact: true })).toHaveAttribute('href', '/time-machine')
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width)
+      }
+
+      for (const width of [320, 390, 1440]) {
+        await page.setViewportSize({ width, height: width === 320 ? 380 : 900 })
+        await page.goto('/games')
+        await checkScreen(labels.list)
+        await page.locator('.skip-link').focus()
+        await page.keyboard.press('Enter')
+        await expect(page.locator('#main-content')).toBeFocused()
+
+        const active = page.getByRole('article').filter({ hasText: activeSession.title })
+        await active.getByRole('button', { name: labels.resume, exact: true }).click()
+        await expect(page).toHaveURL(/\/games\/101$/)
+        await checkScreen(labels.current)
+
+        await page.getByRole('link', { name: labels.list, exact: true }).click()
+        const ended = page.getByRole('article').filter({ hasText: archivedSession.title })
+        await ended.getByRole('button', { name: labels.view, exact: true }).click()
+        await expect(page).toHaveURL(/\/games\/202$/)
+        await checkScreen(archivedSession.title)
+      }
+    })
+  }
+}
 
 test('respects reduced motion in the authenticated route stage', async ({ page }) => {
   await seedAuthenticatedUser(page)
@@ -453,8 +546,11 @@ test('shows complete Portfolio loss amounts at 375px', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
-test('removes reduced-motion delays and allocation pie animation', async ({ page }) => {
-  await seedAuthenticatedUser(page)
+test('keeps the allocation chart steady with reduced motion and its tooltip readable', async ({ page }) => {
+  await seedAuthenticatedUser(page, 'test-user', { theme: 'dark' })
+  await page.route('**/game/sessions/101/analytics/by-sector', route => route.fulfill({
+    json: [{ sector: 'Technology', allocation_pct: 50 }, { sector: 'Energy', allocation_pct: 50 }],
+  }))
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/games/101/analytics')
   await expect(page.getByRole('heading', { name: 'Analysis' })).toBeVisible()
@@ -465,11 +561,16 @@ test('removes reduced-motion delays and allocation pie animation', async ({ page
   const stock = page.locator('.interactive-card-button').first()
   await stock.hover()
   await expect(stock).toHaveCSS('transform', 'none')
-  await expect(page.locator('.recharts-pie-sector')).toHaveCount(1)
+  const sectors = page.locator('.recharts-pie-sector')
+  await expect(sectors).toHaveCount(2)
   const pie = page.locator('.chart-visual').last()
   const first = await pie.screenshot({ animations: 'disabled' })
   const second = await pie.screenshot({ animations: 'disabled' })
   expect(second.equals(first)).toBe(true)
+  await sectors.nth(1).locator('path').hover()
+  const tooltip = pie.locator('.recharts-tooltip-item').filter({ hasText: 'Energy' })
+  await expect(tooltip).toBeVisible()
+  await expect(tooltip).toHaveCSS('color', 'rgb(238, 236, 234)')
 })
 
 test('starts a newly selected workspace at the page heading', async ({ page }) => {
@@ -853,33 +954,49 @@ test('distinguishes demo maintenance sign-in from the standard login link', asyn
   await page.getByRole('link', { name: '일반 로그인 화면으로', exact: true }).click()
   await expect(page).toHaveURL('/login')
   await expect(page.getByRole('heading', { name: '다시 오신 것을 환영해요' })).toBeVisible()
+  await page.goBack()
+  const standardLogin = page.getByRole('link', { name: '일반 로그인 화면으로', exact: true })
+  await expect(standardLogin).toBeVisible()
+  await standardLogin.focus()
+  await page.goForward()
+  await expect(page.getByRole('main')).toBeFocused()
 })
 
-test('presents the simulator clearly before sign in', async ({ page }, testInfo) => {
-  await page.addInitScript(() => localStorage.setItem('lang', 'en'))
+test('keeps the opening and sign-in connected when no periods are available', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('lang', 'en')
+    localStorage.setItem('stockGameHistoricalGuideSeen', '1')
+  })
+  await page.route('**/historical-games/windows', route => route.fulfill({
+    json: { windows: [] },
+    headers: { 'Access-Control-Allow-Origin': '*' },
+  }))
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/login')
+  await page.goto('/')
 
   expect(await page.evaluate(() => localStorage.getItem('stockGameToken'))).toBeNull()
-  await expect(page.getByRole('heading', { name: 'Practice the market Keep the lesson' })).toBeVisible()
-  await expect(page.getByText('Virtual cash, real market data')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
-  await expect(page.getByText('Read-only demo account', { exact: true })).toBeVisible()
-  await expect(page.getByText('Password: demo1234', { exact: true })).toBeVisible()
-  const authThemeToggle = page.getByRole('button', { name: 'Use light theme' })
-  await expect(authThemeToggle).toBeVisible()
-  await page.screenshot({ path: testInfo.outputPath('auth-showcase.png'), fullPage: true, animations: 'disabled' })
-
-  await authThemeToggle.click()
+  await expect(page.getByRole('heading', { name: 'No playable periods yet' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'How to play' })).toHaveCount(1)
+  await page.getByRole('button', { name: 'Use light theme' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  await expect(page.locator('.auth-story')).toHaveCSS('color', 'rgb(244, 247, 251)')
-  await page.screenshot({ path: testInfo.outputPath('auth-showcase-light.png'), fullPage: true, animations: 'disabled' })
 
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(page.locator('.auth-story')).toBeHidden()
-  await expect(page.locator('.auth-mobile-brand')).toBeVisible()
+  const brand = page.getByRole('link', { name: 'Stock Time Machine' })
+  const before = await brand.boundingBox()
+  await page.getByRole('link', { name: 'Log In' }).click()
+  await expect(page.getByRole('heading', { name: 'Welcome back', level: 1 })).toBeVisible()
+  await expect(page.getByRole('main')).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Use dark theme' })).toBeVisible()
+  await expect(page.getByText('Read-only demo account', { exact: true })).toBeVisible()
+  await expect(page.getByText('Password: demo1234', { exact: true })).toBeVisible()
+  expect(await brand.boundingBox()).toEqual(before)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  await page.screenshot({ path: testInfo.outputPath('auth-mobile.png'), fullPage: true, animations: 'disabled' })
+  await brand.click()
+  await expect(page.getByRole('heading', { name: 'No playable periods yet' })).toBeVisible()
+  await page.getByRole('link', { name: 'Time Machine saves' }).click()
+  await page.getByRole('link', { name: 'Existing account games' }).click()
+  await expect(page).toHaveURL('/login')
+  await expect(page.getByRole('main')).toBeFocused()
 })
 
 test('keeps secondary workspaces clear and connected', async ({ page }, testInfo) => {

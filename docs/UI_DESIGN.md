@@ -4,15 +4,21 @@ The Round 7 t-desk7 prototype sets the visual direction. Use 주식 타임머신
 
 ## Navigation
 
-Welcome offers a date, a random start, and named eras supported by promoted data. List eras from newest to oldest. Setup keeps fund name, market, starting cash and the start decision visible. Duration and God Mode belong under Advanced options. The first-visit guide opens in English and offers 한국어로 보기. Closing it returns keyboard focus to the launch control, or to the main region after an automatic opening.
+Welcome offers a date, a random start, and named eras supported by promoted data. List eras from newest to oldest. When no periods qualify, introduce the game, explain when periods open, and make access to saved account games the primary action. Keep Time Machine saves available from the opening navigation. Setup keeps fund name, market, starting cash and the start decision visible. Duration and God Mode belong under Advanced options. The first-visit guide opens in English and offers 한국어로 보기. Closing it returns keyboard focus to the launch control, or to the main region after an automatic opening.
 
 On desktop, use the Ink sidebar to move between the dashboard, market, portfolio, records, games, daily challenge and settings. On phones use a bottom tab bar and keep the current date and clock actions near the top of the run. Use **Games** for the English tab. Existing live sessions remain accessible from the account games link and their established URLs. Historical setup offers historical play only.
 
+## Opening and sign-in
+
+Use the same Stock Time Machine wordmark, Pretendard and Ink colors on Welcome, Sign In and Register. Align the brand and page content to one gutter. Keep theme and language together in the header and let the controls wrap into a second row when needed. The brand returns to Welcome.
+
+On desktop, the introduction and task card share a top edge. Stack them in reading order on narrow screens. In the playable state, align the date and random cards' titles, date readouts, inner padding and action baselines. Give the date choice the filled button. In sign-in, use persistent labels, align the fields with the filled submit button, and place the read-only demo credentials below the form. Keep loading, slow-server and error feedback beside the form. Preserve focus as periods load. Let the first keyboard focus reach the navigation on direct load and focus the main region on in-app navigation or return.
+
 ## Typography and color
 
-Self-host Pretendard Variable under the SIL Open Font License. Put Pretendard first in the historical surface's font stack. The app loads it from its own origin under the existing font-src rule. Use tabular numerals for money, dates and comparative figures. Use the same font family and sizing relationships in both languages. Let Korean and English labels wrap at 200% text size.
+Self-host Pretendard Variable under the SIL Open Font License. Put Pretendard first across the opening, historical screens and saved account games. The app loads it from its own origin under the existing font-src rule. Use tabular numerals for money, dates and comparative figures. Use the same font family and sizing relationships in both languages. Let Korean and English labels wrap at 200% text size.
 
-Light uses warm paper and white panels. Dark uses warm graphite with a lighter panel step. Keep controls and focus rings legible in both. In Korean, gains are red and losses blue. In English, gains are green and losses red. Preserve the sign and the label in both languages. Use neutral ink for the S&P 500 and separate semantic colors for order side. Ended results use light paper with an era-colored top band in both themes.
+Light uses warm paper and white panels. Dark uses warm graphite with a lighter panel step. Keep controls and focus rings legible in both. In Korean, gains are red and losses blue. In English, gains are green and losses red. Preserve the sign and the label in both languages. Use neutral ink for the S&P 500 and separate semantic colors for order side. Ended historical results use light paper with an era-colored top band in both themes.
 
 ## Historical workspaces
 
@@ -21,6 +27,12 @@ Light uses warm paper and white panels. Dark uses warm graphite with a lighter p
 - Order keeps the shares and estimated total visible. Put the confirmation action after those fields. Portfolio contains the current value, cash, holdings and fills.
 - Movers use one full-width column when only one direction has values. Ended screens distinguish the USD reference and the fund currency. Show annualised figures inside Details when applicable.
 - Records shows saved runs and eligible stars. KPI values and labels wrap and reflow as text grows, and an era's year appears once. Daily leads to its server-selected start. Settings hosts language, theme, sign-in and the explicit guest transfer.
+
+## Saved account games
+
+Use the Stock Time Machine wordmark and language and theme controls in the saved-game workspace. The wordmark leads to Welcome. My Games stays available in the navigation, and the selected game's existing routes provide trading, portfolio, analysis and records.
+
+Align the saved-game heading, cards and actions to the same gutter. Give active games a filled Continue button and ended games an outlined View button. Let player-entered titles wrap. Give the saved value its own row in narrow cards. Use two columns for the other metrics while the labels fit and one column at larger text sizes. Let the mobile header scroll with the page so the wrapped controls stay clear of keyboard focus. On very short viewports, put the bottom navigation and its More menu in the page flow so every menu item can scroll into view. Keep portfolio and benchmark strokes neutral. Use dedicated status colors for errors and confirmations in both languages.
 
 ## Responsive and accessibility checks
 

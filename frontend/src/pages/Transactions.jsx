@@ -46,7 +46,7 @@ function Transactions() {
   if (transactionsQuery.isError) {
     return (
       <div className="card" style={{ textAlign: 'center', padding: 40 }}>
-        <p style={{ color: 'var(--negative)', marginBottom: 12 }}>
+        <p style={{ color: 'var(--danger)', marginBottom: 12 }}>
           {transactionsQuery.error?.message || t('common.loadError')}
         </p>
         <button className="btn btn-primary" onClick={() => transactionsQuery.refetch()}>{t('common.retry')}</button>
@@ -97,10 +97,10 @@ function Transactions() {
         ) : filtered.map(tx => {
           const fmt = v => formatMoney(v, tx.currency)
           const date = formatDateTime(tx.created_at, i18n.language === 'ko' ? 'ko-KR' : 'en-US')
-          const typeColor = tx.transaction_type === 'BUY' ? 'var(--positive)'
-            : tx.transaction_type === 'SELL' ? 'var(--negative)' : 'var(--accent)'
-          const typeBg = tx.transaction_type === 'BUY' ? 'var(--positive-bg)'
-            : tx.transaction_type === 'SELL' ? 'var(--negative-bg)' : 'var(--accent-bg)'
+          const typeColor = tx.transaction_type === 'BUY' ? 'var(--buy)'
+            : tx.transaction_type === 'SELL' ? 'var(--sell)' : 'var(--accent)'
+          const typeBg = tx.transaction_type === 'BUY' ? 'var(--buy-bg)'
+            : tx.transaction_type === 'SELL' ? 'var(--sell-bg)' : 'var(--accent-bg)'
           const typeLabel = tx.transaction_type === 'BUY' ? t('transactions.buy')
             : tx.transaction_type === 'SELL' ? t('transactions.sell') : t('exchange.title')
           const stockName = getStockName(tx.ticker, tx.name, i18n.language)

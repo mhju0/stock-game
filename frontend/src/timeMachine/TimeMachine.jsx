@@ -1,6 +1,8 @@
+import StockBrand from '../components/StockBrand'
 import { dateLabel, useLanguage } from './labels'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useOutletContext, useParams } from 'react-router-dom'
+import EntryShell from '../components/EntryShell'
 import { GuestModeSettings } from './settings.jsx'
 import { historicalIdentity, historicalPath } from './api'
 import { base, runPath } from './data'
@@ -8,7 +10,6 @@ import { Modal, Wait } from './parts'
 import { Clock, God, Market, Play, Portfolio, Result, Stock } from './Run'
 import { Daily, Games, Setup, Welcome } from './Start'
 import { useHistoricalRead } from './useHistorical'
-import './timeMachine.css'
 
 const GUIDE_KEY = 'stockGameHistoricalGuideSeen'
 
@@ -54,24 +55,32 @@ function Guide({ close }) {
   </Modal>
 }
 
+function useGuide(offerOnFirstVisit = false) {
+  const guideTrigger = useRef(null)
+  const [guide, setGuide] = useState(() => offerOnFirstVisit && !localStorage.getItem(GUIDE_KEY))
+  function openGuide(event) {
+    guideTrigger.current = event.currentTarget
+    setGuide(true)
+  }
+  function closeGuide() {
+    localStorage.setItem(GUIDE_KEY, '1')
+    setGuide(false)
+    requestAnimationFrame(() => (guideTrigger.current || document.getElementById('entry-main'))?.focus({ preventScroll: true }))
+  }
+  return { openGuide, dialog: guide ? <Guide close={closeGuide} /> : null }
+}
+
 function Shell() {
   const location = useLocation()
   const lang = useLanguage()
   const ko = lang === 'ko'
   const main = useRef(null)
-  const guideTrigger = useRef(null)
-  const welcome = location.pathname === '/' || location.pathname === base
-  const [guide, setGuide] = useState(() => welcome && !localStorage.getItem(GUIDE_KEY))
+  const { openGuide, dialog } = useGuide()
   const gameId = /^\/time-machine\/games\/(\d+)/.exec(location.pathname)?.[1]
   useEffect(() => {
     if (!document.querySelector('.tm-dialog[open]')) main.current?.focus({ preventScroll: true })
     window.scrollTo(0, 0)
   }, [location.pathname])
-  function closeGuide() {
-    localStorage.setItem(GUIDE_KEY, '1')
-    setGuide(false)
-    requestAnimationFrame(() => (guideTrigger.current || main.current)?.focus({ preventScroll: true }))
-  }
   const workspace = gameId ? [
     [runPath(gameId), ko ? '대시보드' : 'Dashboard', 'play'],
     [runPath(gameId, 'market'), ko ? '시장' : 'Market', 'market'],
@@ -83,7 +92,6 @@ function Shell() {
     [`${base}/daily`, ko ? '오늘의 도전' : 'Daily', 'daily'],
     [`${base}/settings`, ko ? '설정' : 'Settings', 'settings'],
   ]
-  const title = ko ? '주식 타임머신' : 'Stock Time Machine'
   const navItem = ([to, label, icon]) => <NavLink key={to} to={to} end>
     <Icon name={icon} /><span>{label}</span>
   </NavLink>
@@ -91,29 +99,30 @@ function Shell() {
   return <div className="time-machine" lang={lang}>
     <a className="tm-skip" href="#tm-main">{ko ? '본문 바로가기' : 'Skip to content'}</a>
     <aside className="tm-side">
-      <Link className="tm-brand" to={base}><span className="tm-mark" aria-hidden="true" />{title}</Link>
+      <StockBrand />
       <nav aria-label={ko ? '주 메뉴' : 'Main navigation'}>
         {workspace.map(navItem)}
         {gameId && navItem([runPath(gameId, 'god'), 'God Mode', 'god'])}
         {shared.map(navItem)}
       </nav>
-      <button className="tm-text-button" onClick={event => { guideTrigger.current = event.currentTarget; setGuide(true) }}>
+      <button className="tm-text-button" onClick={openGuide}>
         {ko ? '게임 방법' : 'How to play'}
       </button>
     </aside>
-    <header className="tm-mobile-brand"><Link className="tm-brand" to={base}>
-      <span className="tm-mark" aria-hidden="true" />{title}</Link></header>
+    <header className="tm-mobile-brand"><StockBrand /></header>
     <main ref={main} tabIndex={-1} id="tm-main" className="tm-main">
-      <Outlet context={{ openGuide: (event) => { guideTrigger.current = event?.currentTarget; setGuide(true) } }} />
+      <Outlet />
     </main>
     <nav className="tm-tabs" aria-label={ko ? '모바일 메뉴' : 'Mobile navigation'}>{mobile.map(navItem)}</nav>
-    {guide && <Guide close={closeGuide} />}
+    {dialog}
   </div>
 }
 
 function WelcomeRoute() {
-  const { openGuide } = useOutletContext()
-  return <Welcome showGuide={openGuide} />
+  const { openGuide, dialog } = useGuide(true)
+  return <EntryShell dialog={dialog}>
+    <Welcome showGuide={openGuide} />
+  </EntryShell>
 }
 
 function GameFrame() {
@@ -148,8 +157,8 @@ function RunRoute({ page }) {
 
 export default function TimeMachine() {
   return <Routes>
+    <Route index element={<WelcomeRoute />} />
     <Route element={<Shell />}>
-      <Route index element={<WelcomeRoute />} />
       <Route path="new" element={<Setup />} />
       <Route path="games" element={<Games />} />
       <Route path="records" element={<Games records />} />

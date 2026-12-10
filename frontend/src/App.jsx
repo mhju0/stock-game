@@ -1,15 +1,17 @@
 import { BrowserRouter, Routes, Route, NavLink, Navigate, Outlet, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { lazy, Suspense, useContext, useEffect } from "react";
+import { lazy, Suspense, useContext, useEffect, useState } from "react";
 import { UserContext } from "./context/userContext";
 import { isAuthenticated } from "./auth";
 import { useSessionDetailQuery, useSessionListQuery } from "./query/queries";
 import { SessionPortfolioScope } from "./query/portfolioScope";
 import { gamePath, getSessionIdFromPath, sessionStatusLabelKey } from "./sessionRoutes";
 import ErrorBoundary from "./components/ErrorBoundary";
-import BrandMark from "./components/BrandMark";
+import StockBrand from "./components/StockBrand";
+import LanguageToggle from "./components/LanguageToggle";
 import DemoAccess from "./components/DemoAccess";
 import ThemeToggle from "./components/ThemeToggle";
+import { EntryNavigationContext } from "./components/entryNavigation";
 import "./App.css";
 
 const TimeMachine = lazy(() => import("./timeMachine/TimeMachine"));
@@ -113,7 +115,7 @@ function NavGlyph({ name }) {
 }
 
 function AppLayout() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { currentUserId, logout } = useContext(UserContext);
   const location = useLocation();
   const sessionId = getSessionIdFromPath(location.pathname);
@@ -155,14 +157,20 @@ function AppLayout() {
         { to: "/transactions", label: t("nav.transactions"), icon: "transactions" },
       ];
 
-  const toggleLanguage = () => {
-    const next = i18n.language === "ko" ? "en" : "ko";
-    localStorage.setItem("lang", next);
-    i18n.changeLanguage(next);
-  };
-
   const closeMobileMore = (event) => {
     event.currentTarget.closest("details")?.removeAttribute("open");
+  };
+  const revealMobileMore = ({ currentTarget: details }) => {
+    if (!details.open || getComputedStyle(details.closest("nav")).position !== "static") return;
+    const summary = details.querySelector("summary");
+    const menu = details.querySelector(".mobile-more-menu");
+    const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement);
+    const availableHeight = window.innerHeight - parseFloat(scrollPaddingTop) - parseFloat(scrollPaddingBottom);
+    const keepTriggerVisible = summary.matches(":focus-visible");
+    const preferred = keepTriggerVisible ? details : menu;
+    const fallback = keepTriggerVisible ? summary : menu.firstElementChild;
+    const target = preferred.offsetHeight <= availableHeight ? preferred : fallback;
+    target?.scrollIntoView({ block: "nearest" });
   };
   const mobileMoreItems = [primaryNav[4], ...secondaryNav];
   const mobileMoreActive = mobileMoreItems.some(
@@ -174,10 +182,7 @@ function AppLayout() {
       <a className="skip-link" href="#main-content">{t("common.skipToContent")}</a>
 
       <aside className="app-sidebar">
-        <NavLink to="/games" className="sidebar-brand" aria-label={t("common.appName")}>
-          <BrandMark className="nav-logo" />
-          <span>{t("common.appName")}</span>
-        </NavLink>
+        <StockBrand className="sidebar-brand" />
 
         {selectedSession && (
           <NavLink to={selectedGameBase} className="sidebar-game-context">
@@ -214,9 +219,7 @@ function AppLayout() {
         <div className="sidebar-actions">
           <div className="sidebar-preferences">
             <ThemeToggle />
-            <button className="lang-toggle" onClick={toggleLanguage}>
-              {i18n.language === "ko" ? "EN" : "한국어"}
-            </button>
+            <LanguageToggle />
           </div>
           <button className="btn sidebar-logout" onClick={logout}>{t("auth.logout")}</button>
         </div>
@@ -224,15 +227,10 @@ function AppLayout() {
 
       <div className="app-workspace">
         <header className="mobile-header">
-          <NavLink to="/games" className="sidebar-brand" aria-label={t("common.appName")}>
-            <BrandMark className="nav-logo" />
-            <span>{t("common.appName")}</span>
-          </NavLink>
+          <StockBrand className="sidebar-brand" />
           <div className="mobile-header-actions">
             <ThemeToggle compact />
-            <button className="lang-toggle" onClick={toggleLanguage}>
-              {i18n.language === "ko" ? "EN" : "한국어"}
-            </button>
+            <LanguageToggle />
           </div>
         </header>
 
@@ -277,7 +275,7 @@ function AppLayout() {
               <span>{item.label}</span>
             </NavLink>
           ))}
-          <details className="mobile-more">
+          <details className="mobile-more" onToggle={revealMobileMore}>
             <summary className={`mobile-tab ${mobileMoreActive ? "active" : ""}`}>
               <NavGlyph name="more" />
               <span>{t("nav.more")}</span>
@@ -298,17 +296,24 @@ function AppLayout() {
   );
 }
 
-function App() {
+function AuthRoute({ Page }) {
+  const { pathname, search } = useLocation();
+  return <Page key={pathname + search} />;
+}
+
+function AppRoutes() {
+  const location = useLocation();
+  const [initialLocation] = useState(location);
   return (
-    <BrowserRouter>
+    <EntryNavigationContext.Provider value={location !== initialLocation}>
       <div className="app">
         <Suspense fallback={<RouteLoading />}>
           <Routes>
-            <Route path="/" element={<Navigate to="/time-machine" replace />} />
+            <Route path="/" element={<Navigate to="/time-machine" replace state={{ openingAlias: true }} />} />
             <Route path="/time-machine/*" element={<TimeMachine />} />
             <Route path="/games/new" element={<Navigate to="/time-machine/new" replace />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
+            <Route path="/login" element={<AuthRoute Page={Login} />} />
+            <Route path="/register" element={<AuthRoute Page={Register} />} />
             <Route path="/*" element={
               <RequireAuth>
                 <AppLayout />
@@ -317,8 +322,12 @@ function App() {
           </Routes>
         </Suspense>
       </div>
-    </BrowserRouter>
+    </EntryNavigationContext.Provider>
   );
+}
+
+function App() {
+  return <BrowserRouter><AppRoutes /></BrowserRouter>;
 }
 
 export default App;

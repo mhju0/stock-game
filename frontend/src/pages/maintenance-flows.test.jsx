@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, useState } from 'react'
@@ -451,10 +451,12 @@ describe('maintenance flow regressions', () => {
     }
   })
 
-  it('gives the labeled game count summary an accessible group role', () => {
+  it('groups saved games under the corresponding section headings', () => {
     state.sessions = [{ id: 101, title: 'Active', status: 'active', start_date: '2026-08-01', end_date: '2026-08-31',
       last_updated_at: '2026-08-02', duration_days: 30, current_value_krw: 100, current_return_pct: 0 }]
-    const { container } = renderPage(Games)
-    expect(container.querySelector('.page-header-meta').getAttribute('role')).toBe('group')
+    renderPage(Games)
+    const active = screen.getByRole('region', { name: 'games.activeTitle' })
+    expect(within(active).getByRole('heading', { name: 'Active' }).textContent).toBe('Active')
+    expect(within(active).getByText('1', { exact: true }).textContent).toBe('1')
   })
 })

@@ -122,11 +122,11 @@ function Dashboard() {
     })
   }, [holdingsSafe, filterMarket, sortBy, account?.exchange_rate, i18n.language])
 
-  if (error) return <div className="card" style={{ color: 'var(--negative)', textAlign: 'center' }}>{error}</div>
+  if (error) return <div className="card" style={{ color: 'var(--danger)', textAlign: 'center' }}>{error}</div>
   if (accountLoading || holdingsLoading) return <p>{t('common.loading')}</p>
   if (accountError || holdingsError || !account || !Array.isArray(holdings)) return (
     <div className="card" style={{ textAlign: 'center', padding: 40 }}>
-      <p style={{ color: 'var(--negative)', marginBottom: 12 }}>{t('common.loadError')}</p>
+      <p style={{ color: 'var(--danger)', marginBottom: 12 }}>{t('common.loadError')}</p>
       <button className="btn btn-primary" onClick={fetchData}>{t('common.retry')}</button>
     </div>
   )
