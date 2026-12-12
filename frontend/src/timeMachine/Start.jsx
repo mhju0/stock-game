@@ -127,7 +127,7 @@ export function Welcome({ showGuide }) {
           <ul className="tm-list">
             {playableEras.map(era => <li key={era.id}>
               <Link to={`${base}/new?era=${era.id}`} className="tm-era-row">
-                <strong data-era={era.color}>{era.date.slice(0, 4)}</strong>
+                <strong>{era.date.slice(0, 4)}</strong>
                 <span>{era[lang]}</span><span aria-hidden="true">›</span>
               </Link>
             </li>)}

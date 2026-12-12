@@ -1,4 +1,4 @@
-# Stock Time Machine
+# <img src="frontend/public/favicon.svg" width="36" height="36" alt=""> Stock Time Machine
 
 Stock Time Machine is a paper-trading game for past markets. In a playable
 period, choose a date or random run, trade with virtual money, and compare the

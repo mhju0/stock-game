@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { historicalPath, historicalRequest } from './api'
-import { base, eras, formattedDate, money, percent, runPath } from './data'
+import { base, formattedDate, money, percent, runPath } from './data'
 import {
   Chart, Heading, LinkButton, Modal, Panel, PerformanceDetails, Return, Stars, Wait,
 } from './parts'
@@ -330,7 +330,6 @@ export function Result() {
   const { game, lang } = useOutletContext()
   const ko = lang === 'ko'
   const result = game.result
-  const era = eras.find(item => item.id === game.scenario_id)
   const trigger = useRef(null)
   const navigate = useNavigate()
   const cache = useQueryClient()
@@ -350,7 +349,7 @@ export function Result() {
   if (!result) return null
   return <>
     <Heading title={ko ? '게임 결과' : 'Result'} />
-    <article className="tm-poster" data-era={era?.color || 'teal'}>
+    <article className="tm-poster">
       <p>{formattedDate(game.start, lang)} – {formattedDate(game.date, lang)}</p>
       <h2>{game.title}</h2>
       <div className="tm-poster-return"><Return value={result.fund_return} lang={lang} /></div>

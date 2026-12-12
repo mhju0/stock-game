@@ -570,7 +570,7 @@ test('keeps the allocation chart steady with reduced motion and its tooltip read
   await sectors.nth(1).locator('path').hover()
   const tooltip = pie.locator('.recharts-tooltip-item').filter({ hasText: 'Energy' })
   await expect(tooltip).toBeVisible()
-  await expect(tooltip).toHaveCSS('color', 'rgb(238, 236, 234)')
+  await expect(tooltip).toHaveCSS('color', 'rgb(240, 240, 240)')
 })
 
 test('starts a newly selected workspace at the page heading', async ({ page }) => {
