@@ -281,7 +281,13 @@ def _store_info(ticker: str, result: dict, now: float) -> None:
 
 
 # ── Stock Info ───────────────────────────────────────────────────────
-def get_stock_info(ticker: str) -> dict | None:
+def get_stock_info(ticker: str, *, include_price: bool = True) -> dict | None:
+    """Return stock metadata with its latest price.
+
+    include_price=False skips the price lookup wherever it only decorates the
+    result, for callers that read metadata and already hold the prices. The
+    last-resort fallback still needs the price to decide whether the ticker exists.
+    """
     ticker = ticker.upper()
     is_kr = ticker.endswith((".KS", ".KQ"))
     if "." in ticker and not is_kr:
@@ -291,7 +297,8 @@ def get_stock_info(ticker: str) -> dict | None:
     cached = _info_cache.get(ticker)
     if cached and now - cached["ts"] < INFO_CACHE_TTL:
         result = cached["value"].copy()
-        result["price"] = get_stock_price(ticker)
+        if include_price:
+            result["price"] = get_stock_price(ticker)
         return result
 
     # Get sector/industry from static map (primary source)
@@ -346,7 +353,8 @@ def get_stock_info(ticker: str) -> dict | None:
             _store_info(ticker, result, now)
 
             result_with_price = result.copy()
-            result_with_price["price"] = get_stock_price(ticker)
+            if include_price:
+                result_with_price["price"] = get_stock_price(ticker)
             return result_with_price
 
     except Exception:
@@ -355,7 +363,8 @@ def get_stock_info(ticker: str) -> dict | None:
     # Stale cache fallback
     if cached:
         result = cached["value"].copy()
-        result["price"] = get_stock_price(ticker)
+        if include_price:
+            result["price"] = get_stock_price(ticker)
         return result
 
     # A ranked listing has already been verified against the supported exchanges.
