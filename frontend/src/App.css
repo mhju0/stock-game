@@ -13,7 +13,7 @@
   --surface-solid: var(--tm-chrome);
   --surface-panel: var(--tm-panel);
   --surface-panel-strong: var(--tm-muted-panel);
-  --modal-backdrop: rgb(16 14 11 / 55%);
+  --modal-backdrop: rgb(0 0 0 / 55%);
   --control-selected-bg: var(--tm-ink);
   --control-selected-fg: var(--tm-invert);
   --text-primary: var(--tm-ink);
@@ -215,7 +215,6 @@ p,
   min-width: 0;
   overflow-wrap: anywhere;
   --stock-mark-size: 1.75rem;
-  --stock-mark-radius: var(--tm-radius);
   font-weight: 700;
   text-decoration: none;
 }

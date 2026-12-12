@@ -64,3 +64,22 @@ test('the setup action does not cover keyboard focus in long or short viewports'
     })).toBe(true)
   }
 })
+
+for (const [lang, theme, panel, gain, loss] of [
+  ['ko', 'light', 'rgb(255, 255, 255)', '#af2128', '#1057ac'],
+  ['en', 'dark', 'rgb(30, 30, 30)', '#81d29a', '#ff8789'],
+]) {
+  test(`neutral brand and results with localized market colors: ${lang} ${theme}`, async ({ page }) => {
+    await installHistoricalFixture(page, { lang, theme })
+    await page.goto('/time-machine/games/24')
+    const poster = page.locator('.tm-poster')
+    await expect(poster).toHaveCSS('background-color', panel)
+    const colors = await poster.evaluate(el => {
+      const style = getComputedStyle(el)
+      return ['--tm-up', '--tm-down'].map(key => style.getPropertyValue(key).trim())
+    })
+    expect(colors).toEqual([gain, loss])
+    const icon = await page.locator('link[rel="icon"]').evaluate(el => el.href)
+    await expect(page.locator('.stock-mark:visible').first()).toHaveCSS('background-image', `url("${icon}")`)
+  })
+}

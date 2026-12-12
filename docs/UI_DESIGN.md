@@ -18,7 +18,7 @@ On desktop, the introduction and task card share a top edge. Stack them in readi
 
 Self-host Pretendard Variable under the SIL Open Font License. Put Pretendard first across the opening, historical screens and saved account games. The app loads it from its own origin under the existing font-src rule. Use tabular numerals for money, dates and comparative figures. Use the same font family and sizing relationships in both languages. Let Korean and English labels wrap at 200% text size.
 
-Light uses warm paper and white panels. Dark uses warm graphite with a lighter panel step. Keep controls and focus rings legible in both. In Korean, gains are red and losses blue. In English, gains are green and losses red. Preserve the sign and the label in both languages. Use neutral ink for the S&P 500 and separate semantic colors for order side. Ended historical results use light paper with an era-colored top band in both themes.
+Use the monochrome Reverse Index mark from `frontend/public/favicon.svg` for the browser tab, wordmark and README. Keep its two rewind triangles separate. Use neutral gray surfaces, white panels in light mode and lighter graphite panels in dark mode. Reserve color for data and status. Keep controls and focus rings legible in both. In Korean, gains are red and losses blue. In English, gains are green and losses red. Preserve the sign and the label in both languages. Use neutral ink for the S&P 500 and separate semantic colors for order side. Ended historical results follow the current theme with an ink top rule. Use weight and position to distinguish years.
 
 ## Historical workspaces
 
@@ -39,3 +39,13 @@ Align the saved-game heading, cards and actions to the same gutter. Give active 
 Keep headings, rows and card edges aligned. Preserve space for grouped amounts and units. Use scroll-padding with sticky controls and return bars to normal flow in short viewports. Prefer wrapping and reflow to truncating labels or values. Test at 320 px, 390 px and desktop with Korean and English, both themes, 200% text and the effective layout at 200% desktop zoom. Run axe on every screen and exercise keyboard focus, error states, and the end-to-end trade and result flow.
 
 The source for spacing and composition is t-desk7. The 2026-12-09 audit supplies the font, focus, reflow, wording, markup, order tokens and layout acceptance criteria.
+
+## Monochrome review
+
+Check each change against the following criteria before release.
+
+- **Hierarchy.** Identify the title, key figure and primary action with color removed. Use the same surface roles across themes, following [Carbon's color guidance](https://carbondesignsystem.com/elements/color/overview/).
+- **Meaning.** Each hue should distinguish data, an order side or a status. Pair it with a label, sign or other visible cue. Compare gains, losses and errors in both languages.
+- **Contrast.** Check normal text at 4.5:1 and large text at 3:1 against its actual surface using [WCAG contrast guidance](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html). Check focus rings and meaningful control edges at 3:1.
+- **Identity.** Compare the tab at 16 px with the navigation at 18 and 28 px. Check the gap between triangles and the outer edge against dark chrome.
+- **Layout.** Run the screen matrix above. Inspect actual screenshots for alignment, wrapping, padding and chart labels even when automated checks pass.

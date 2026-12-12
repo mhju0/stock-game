@@ -1287,3 +1287,14 @@ games. The saved-game cards use a filled Continue action for active games
 and an outlined View action for ended games. Apply local market colors to
 financial gains and losses and use dedicated colors for order sides and
 system feedback.
+
+## 2026-12-13 — Reverse Index and monochrome surfaces
+
+Use the approved B mark with two separated rewind triangles inside the
+price chart. Keep the same SVG in the tab, navigation and README.
+Use gray values for surface depth, weight for year labels and a filled
+ink button for the primary action. Keep the locale and order conventions
+above. Errors use the danger color independently of market direction.
+
+This supersedes the December 7 paper poster treatment. Results now follow
+the selected theme so a dark game ends without a bright page transition.
