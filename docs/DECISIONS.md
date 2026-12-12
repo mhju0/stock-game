@@ -103,7 +103,8 @@ because the frontend had zero behavioral tests at the time. The query layer was
 then deepened incrementally (issue #6, PR #34) once tests existed.
 
 **Current state:** TanStack Query 5 owns session-data reads and mutations;
-callback-style `apiGet`/`apiPost` in `src/api.js` still serves unmigrated screens.
+the callback-style `apiFetch`/`apiPost` helpers in `src/api.js` still serve unmigrated screens
+(`apiGet` and `apiDelete` had no remaining callers and were removed in the 2026-12 audit).
 Both are supported on purpose.
 
 ---

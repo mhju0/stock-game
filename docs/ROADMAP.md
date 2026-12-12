@@ -134,7 +134,7 @@ but do it knowing it was already considered, and why it lost.
   would cascade through `conftest.py`.
 - **Normalizing the response envelope and status codes** — touches every frontend
   consumer.
-- **Finishing the React Query migration** so `apiGet`/`apiPost` can be deleted.
+- **Finishing the React Query migration** so the callback-style `apiFetch`/`apiPost` helpers can be deleted.
   Partly done; the remaining screens work.
 - **Redis-backed rate limiting.** In-process counters are correct for the single
   Gunicorn worker in production and reset on every restart. Only worth doing if the
