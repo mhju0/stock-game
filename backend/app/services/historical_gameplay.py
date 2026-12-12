@@ -1,7 +1,7 @@
 """Authoritative historical clock, fills, and saved runs."""
 
 from dataclasses import replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from fractions import Fraction
 import hashlib

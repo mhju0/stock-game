@@ -34,7 +34,7 @@ vi.mock('react-router-dom', async (original) => ({
   useParams: () => ({ sessionId: '101' }),
   useOutletContext: () => ({ session: state.session }),
 }))
-vi.mock('../api', () => ({ apiFetch: vi.fn(), apiDelete: vi.fn(), apiPost: vi.fn() }))
+vi.mock('../api', () => ({ apiFetch: vi.fn(), apiPost: vi.fn() }))
 vi.mock('../query/queries', () => ({
   useAccountQuery: () => query(state.account, state.accountError),
   useHoldingsQuery: () => query(state.holdings, state.holdingsError),

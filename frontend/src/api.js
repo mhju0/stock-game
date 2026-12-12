@@ -143,20 +143,10 @@ export async function apiFetchOrThrow(path, options = {}) {
   return data
 }
 
-export function apiGet(path, setter, onError = null) {
-  apiFetch(path, {}, onError).then(data => {
-    if (data !== null) setter(data)
-  })
-}
-
 export async function apiPost(path, body, onError = null) {
   return apiFetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   }, onError)
-}
-
-export async function apiDelete(path, onError = null) {
-  return apiFetch(path, { method: 'DELETE' }, onError)
 }

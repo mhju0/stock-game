@@ -30,10 +30,14 @@ def get_prices_for_tickers(tickers: list[str]) -> dict[str, float | None]:
 
 
 def get_infos_for_tickers(tickers: list[str]) -> dict[str, dict]:
+    """Metadata (sector, industry, names) for tickers whose prices callers fetch
+    separately with get_prices_for_tickers. Skipping the info lookup's own price
+    decoration avoids a second provider call per ticker when a stale cached
+    price cannot be refreshed."""
     unique = list(dict.fromkeys(tickers))
     result: dict[str, dict] = {}
     for ticker in unique:
-        result[ticker] = get_stock_info(ticker) or {}
+        result[ticker] = get_stock_info(ticker, include_price=False) or {}
     return result
 
 

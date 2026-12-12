@@ -36,7 +36,6 @@ vi.mock('../api', () => {
     ApiRequestError: MockApiRequestError,
     apiFetchOrThrow: vi.fn(),
     apiFetch: vi.fn(),
-    apiDelete: vi.fn(),
   }
 })
 
