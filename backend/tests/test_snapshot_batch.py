@@ -7,7 +7,7 @@ snapshotted (not just the newest one).
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-from app.models import GameSession, Holding, PortfolioSnapshot, User
+from app.models import GameSession, PortfolioSnapshot, User
 from app.services import snapshot_service
 from app.services.snapshot_service import run_snapshot_batch
 

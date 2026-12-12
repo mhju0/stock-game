@@ -205,8 +205,6 @@ class TestSellStock:
 
 class TestInvalidTrades:
     def test_buy_over_budget_rejected_and_balance_unchanged(self, client, registered_user, auth_headers):
-        from unittest.mock import patch
-
         # User starts with 0 USD; MOCK_STOCK_INFO uses USD
         resp = client.post(
             "/trade/buy",
