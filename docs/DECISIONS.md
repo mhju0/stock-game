@@ -1298,3 +1298,23 @@ above. Errors use the danger color independently of market direction.
 
 This supersedes the December 7 paper poster treatment. Results now follow
 the selected theme so a dark game ends without a bright page transition.
+
+## 2026-12-13 — Run the Playwright suite on three workers
+
+The frontend CI step took 648 s on run 49007594444, and the frontend job is
+capped at 15 minutes. Four Stock Time Machine accessibility matrix tests take
+about 70 s each and ran serially with the rest of the suite on one worker.
+Every Playwright test mocks the API on its own page and no file shares state
+between tests, so the suite now runs on three workers and the matrix file runs
+its tests in parallel. No test, viewport, route or axe tag was removed, and CI
+retries stay at one.
+
+On the same 4-core VM the full `scripts/check.sh --part frontend` went from
+462 s to 199 s (Playwright alone: 7.5 to 3.1 minutes). Three consecutive full runs
+with retries disabled passed 55 of 55, as did one run pinned to two cores.
+These are local observations, not a CI timing guarantee. If a timing-sensitive
+test turns flaky under parallel load, lower `workers` before adding retries.
+
+The CI checkouts no longer persist the job token, the Playwright install steps
+no longer claim a 20-minute limit inside a 15-minute job, and the keepalive job
+has its own timeout instead of the six-hour default.

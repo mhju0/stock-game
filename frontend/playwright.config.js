@@ -7,7 +7,10 @@ const baseURL = `http://127.0.0.1:${port}`
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
-  workers: 1,
+  // Every test mocks the API on its own page, so files can run side by side.
+  // Three workers leave a core for the shared dev server on a 4-vCPU runner;
+  // a fourth gained only ~4% locally.
+  workers: 3,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: {
