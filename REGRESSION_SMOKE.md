@@ -8,9 +8,9 @@ Run this from the repository root before commit/push:
 
 The command uses the existing backend pytest setup with an in-memory database and mocked market data, then runs a rendered Chromium navigation check for both Market and Watchlist. It does not need production credentials, Supabase access, or live market prices.
 
-This is a fast subset, not the whole suite. `venv/bin/pytest` runs 278 backend tests, including the security regressions (rate limiting, CORS, docs gating, ticker and quantity validation, dependency pinning) that this smoke deliberately skips. Run both before pushing.
+This is a fast subset, not the whole suite. `venv/bin/pytest` runs the full backend suite (563 tests on 2026-12-13), including the security regressions (rate limiting, CORS, docs gating, ticker and quantity validation, dependency pinning) that this smoke deliberately skips. Run both before pushing.
 
-The frontend also has 37 unit/config tests and 7 rendered Chromium flows. Run `npm test` and `npm run test:e2e` separately; they are intentionally not part of this fast smoke command. The rendered flows cover the complete trade/review journey, secondary workspace navigation, a 390px viewport plus a 375px overflow check, dark/light themes, reduced motion, and dialog keyboard focus containment.
+The frontend also has unit/config tests (106 on 2026-12-13) and rendered Chromium flows (55 Playwright tests on 2026-12-13). Run `npm test` and `npm run test:e2e` separately, or `scripts/check.sh`; they are intentionally not part of this fast smoke command. The rendered flows cover the complete trade/review journey, Stock Time Machine screens, accessibility checks, secondary workspace navigation, narrow viewports, dark/light themes, reduced motion, and dialog keyboard focus containment.
 
 ## Covered
 
@@ -24,13 +24,12 @@ The frontend also has 37 unit/config tests and 7 rendered Chromium flows. Run `n
 - Archived and expired games block trading/exchange
 - Delete removes only the selected session's scoped holdings, transactions, and snapshots
 - Watchlist and another owned session survive session delete
-- Watchlist/Market source code still routes stock clicks to `/games/:sessionId/search?ticker=...`
+- Rendered Market and Watchlist stock clicks still route to `/games/:sessionId/search?ticker=...`
 
 ## Known Limitations
 
-- This is not a browser E2E test. It does not click the real DOM, verify rendered charts, or exercise Vercel/Render/Supabase integration.
+- Apart from the one rendered navigation check, this is not a browser E2E run. It does not verify rendered charts or exercise Vercel/Render/Supabase integration.
 - Prices, FX, the market discovery list, and stock search are mocked in the backend smoke for repeatability.
-- The frontend navigation check is source-level. If the implementation is rewritten while preserving behavior, update the check with the new stable pattern.
 
 ## Production demo permissions
 
@@ -50,7 +49,7 @@ Use the [demo maintenance runbook](docs/DEMO_MAINTENANCE.md) to verify public an
 - Delete the throwaway game and confirm other games and watchlist items remain.
 
 
-For all gates use `./scripts/verify.sh`; CI invokes its backend and frontend modes.
+For all gates use `./scripts/check.sh`, which wraps `./scripts/verify.sh`; CI invokes it with `--part backend` and `--part frontend`.
 The stock navigation check now clicks both lists and verifies the selected session
 and ticker in the destination URL, then waits for the trade ticket. The former
 regex source checker was deleted because matching source text did not establish
