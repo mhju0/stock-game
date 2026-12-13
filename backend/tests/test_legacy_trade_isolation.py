@@ -74,7 +74,9 @@ class TestLegacySellIsolation:
 
 
 class TestLegacyBuyIsolation:
-    def test_legacy_buy_cannot_mutate_session_scoped_holding(self, db_session):
+    @patch("app.services.snapshot_service.get_exchange_rate", return_value=1300.0)
+    @patch("app.services.valuation_service.get_stock_price", return_value=80000.0)
+    def test_legacy_buy_cannot_mutate_session_scoped_holding(self, quote, rate, db_session):
         user = _user(db_session)
         ended = _completed_session(db_session, user)
         holding = _scoped_holding(db_session, user, ended, ticker="005930.KS", qty=10, avg=70000.0)
@@ -83,6 +85,8 @@ class TestLegacyBuyIsolation:
              patch("app.services.trading_service.get_stock_info", return_value=KRW_INFO):
             buy_stock(db_session, user_id=user.id, ticker="005930.KS", quantity=3)
 
+        rate.assert_called_once()
+        quote.assert_called_once_with("005930.KS")
         # The ended game's holding must be unchanged...
         db_session.refresh(holding)
         assert holding.quantity == 10

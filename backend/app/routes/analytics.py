@@ -31,6 +31,19 @@ from app.services.realized_service import realized_performance as summarize_real
 router = APIRouter(tags=["analytics"])
 
 
+def _performance_snapshots(
+    db: Session, user_id: int, game_session_id: int | None, limit: int | None,
+) -> list[PortfolioSnapshot]:
+    query = snapshots_query(db, user_id, game_session_id)
+    if not limit:
+        return query.order_by(PortfolioSnapshot.created_at, PortfolioSnapshot.id).all()
+    recent = query.order_by(
+        PortfolioSnapshot.created_at.desc(), PortfolioSnapshot.id.desc()
+    ).limit(max(1, min(limit, 5000))).all()
+    recent.reverse()
+    return recent
+
+
 def _performance_response(
     *,
     cash_krw: float,
@@ -39,9 +52,7 @@ def _performance_response(
     snapshots: list[PortfolioSnapshot],
     starting_value: float,
     rate: float,
-    limit: int | None,
 ) -> dict:
-    limited_snapshots = snapshots[: max(1, min(limit, 5000))] if limit else snapshots
     prices = get_prices_for_tickers([h.ticker for h in holdings])
     available = valuation_available(holdings, rate, prices)
     current = (cash_krw + (cash_usd * rate) + compute_holdings_value_krw(holdings, rate, prices)) if available else None
@@ -62,7 +73,7 @@ def _performance_response(
                 "cash_krw": round(s.cash_krw, 2),
                 "cash_usd": round(s.cash_usd, 2),
             }
-            for s in limited_snapshots
+            for s in snapshots
         ],
     }
 
@@ -202,11 +213,7 @@ def get_session_performance(
     ensure_session_cash_for_read(db, session, current_user)
     rate = get_exchange_rate()
     holdings = holdings_query(db, current_user.id, session.id).all()
-    snapshots = (
-        snapshots_query(db, current_user.id, session.id)
-        .order_by(PortfolioSnapshot.created_at.asc())
-        .all()
-    )
+    snapshots = _performance_snapshots(db, current_user.id, session.id, limit)
     return _performance_response(
         cash_krw=session.cash_krw or 0.0,
         cash_usd=session.cash_usd or 0.0,
@@ -214,7 +221,6 @@ def get_session_performance(
         snapshots=snapshots,
         starting_value=session_starting_value_krw(session, rate),
         rate=rate,
-        limit=limit,
     )
 
 
@@ -234,11 +240,7 @@ def get_performance(
     )
     rate = get_exchange_rate()
     holdings = holdings_query(db, user_id, game_session_id).all()
-    snapshots = (
-        snapshots_query(db, user_id, game_session_id)
-        .order_by(PortfolioSnapshot.created_at.asc())
-        .all()
-    )
+    snapshots = _performance_snapshots(db, user_id, game_session_id, limit)
 
     if session and game_session_id == session.id:
         cash_krw = session.cash_krw or 0.0
@@ -256,7 +258,6 @@ def get_performance(
         snapshots=snapshots,
         starting_value=starting_value,
         rate=rate,
-        limit=limit,
     )
 
 

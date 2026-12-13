@@ -15,6 +15,10 @@ const views = [
 ]
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
+// Each test installs its own page-scoped fixture, so the four ~70 s matrix
+// tests can spread across workers instead of serializing the whole run.
+test.describe.configure({ mode: 'parallel' })
+
 for (const lang of ['ko', 'en']) {
   for (const theme of ['light', 'dark']) {
     test(`historical accessibility matrix: ${lang} ${theme}`, async ({ page }, testInfo) => {
