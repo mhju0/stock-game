@@ -13,6 +13,8 @@ permissions: {}
 jobs:
   ping:
     runs-on: ubuntu-latest
+    # curl retries are bounded at roughly 10 minutes; never hold a runner for the 6 h default.
+    timeout-minutes: 15
     steps:
       - name: Ping /health/db
         run: |
