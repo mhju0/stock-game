@@ -395,3 +395,21 @@ class TestAnalyticsCompatibility:
             ("LEGACY", 3)
         ]
         assert realized_resp.json()["total_realized_pnl"] == 75
+
+
+def test_performance_limit_uses_latest_snapshots_in_chronological_order(
+    client, db_session, registered_user, auth_headers,
+):
+    user = current_user(db_session, registered_user)
+    session = create_session(db_session, user)
+    now = datetime.now(timezone.utc)
+    for value, days in [(100, 2), (200, 1), (300, 1), (400, 0)]:
+        create_snapshot(db_session, user, session=session, total_value_krw=value,
+                        created_at=now - timedelta(days=days))
+    db_session.commit()
+
+    for prefix in ("", f"/game/sessions/{session.id}"):
+        for suffix, expected in [("?limit=2", [300, 400]), ("", [100, 200, 300, 400])]:
+            response = client.get(f"{prefix}/analytics/performance{suffix}", headers=auth_headers)
+            assert response.status_code == 200
+            assert [s["value"] for s in response.json()["snapshots"]] == expected
