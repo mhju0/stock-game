@@ -160,10 +160,12 @@ def test_mixed_case_trades_consolidate_and_sell(client, auth_headers, db_session
     assert db_session.query(Holding).count() == 0
 
 
-def test_mixed_case_watchlist_uses_same_item(client, auth_headers, db_session):
+@patch("app.routes.watchlist.get_stock_info", return_value={"name": "Apple", "market": "US"})
+def test_mixed_case_watchlist_uses_same_item(stock_info, client, auth_headers, db_session):
     assert client.post('/watchlist/add?ticker=aapl', headers=auth_headers).status_code == 200
     assert client.get('/watchlist/contains?ticker=AaPl', headers=auth_headers).json()['in_watchlist'] is True
     assert client.post('/watchlist/add?ticker=AAPL', headers=auth_headers).status_code == 400
+    stock_info.assert_called_once_with("AAPL")
     assert client.delete('/watchlist/remove/aApL', headers=auth_headers).status_code == 200
 
 
