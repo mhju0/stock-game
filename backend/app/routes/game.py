@@ -114,12 +114,20 @@ def _saved_session_values(session, first_snapshot, last_snapshot, has_activity, 
     return starting_value, None, starting_source, None
 
 
+def _needs_fx(session, holdings):
+    return bool(session.starting_balance_usd or session.cash_usd or any(h.currency == "USD" for h in holdings))
+
+
 def _session_current_value_krw(
     session: GameSession,
     holdings: list[Holding],
-    rate: float,
+    rate: float | None,
+    prices=None,
 ) -> float | None:
-    prices = get_prices_for_tickers([h.ticker for h in holdings])
+    if rate is None and _needs_fx(session, holdings):
+        return None
+    if prices is None:
+        prices = get_prices_for_tickers([h.ticker for h in holdings])
     return (compute_session_total_value_krw(session, holdings, rate, prices)
             if valuation_available(holdings, rate, prices) else None)
 
@@ -236,7 +244,7 @@ def _serialize_sessions(db: Session, user: User, sessions: list[GameSession]) ->
             Transaction.user_id == user_id, Transaction.game_session_id.in_(cash_only_candidates),
         ).distinct().all()}
     needs_live_rate = any(
-        resolve_session_lifecycle_state(s) == "active" or s.id not in first_snapshots
+        _needs_fx(s, holdings_by_session[s.id]) and (resolve_session_lifecycle_state(s) == "active" or s.id not in first_snapshots)
         for s in sessions
     )
     rate = _optional_exchange_rate() if needs_live_rate else None
@@ -247,10 +255,9 @@ def _serialize_sessions(db: Session, user: User, sessions: list[GameSession]) ->
     ])
     serialized = []
     for session in sessions:
-        available = rate is not None and valuation_available(holdings_by_session[session.id], rate, prices)
-        current_value = (compute_session_total_value_krw(
-            session, holdings_by_session[session.id], rate, prices,
-        ) if available else None)
+        holdings = holdings_by_session[session.id]
+        current_value = _session_current_value_krw(session, holdings, rate, prices)
+        available = current_value is not None
         starting_value = session_starting_value_krw(session, rate) if available else None
         last_snapshot = last_snapshots.get(session.id)
         latest_snapshot_at = last_snapshot.created_at if last_snapshot else None
@@ -264,7 +271,7 @@ def _serialize_sessions(db: Session, user: User, sessions: list[GameSession]) ->
         lifecycle_state = resolve_session_lifecycle_state(session)
         value_source = "live_market_prices" if available else None
         value_as_of = None
-        uses_live_fx = available
+        uses_live_fx = available and _needs_fx(session, holdings)
         if lifecycle_state != "active":
             starting_value, current_value, _, value_source = _saved_session_values(
                 session, first_snapshots.get(session.id), last_snapshot,
@@ -317,12 +324,10 @@ def _build_session_status(db: Session, user: User, session: GameSession) -> dict
         if start_date
         else session.duration_days - days_remaining
     )
-    rate = _optional_exchange_rate()
-    current_value = starting_value = None
-    if rate is not None:
-        holdings = _session_holdings(db, user.id, session.id)
-        current_value = _session_current_value_krw(session, holdings, rate)
-        starting_value = session_starting_value_krw(session, rate)
+    holdings = _session_holdings(db, user.id, session.id)
+    rate = _optional_exchange_rate() if _needs_fx(session, holdings) else None
+    current_value = _session_current_value_krw(session, holdings, rate)
+    starting_value = session_starting_value_krw(session, rate) if current_value is not None else None
     lifecycle_state = resolve_session_lifecycle_state(session, now)
 
     return {
@@ -352,8 +357,8 @@ def _build_session_status(db: Session, user: User, session: GameSession) -> dict
 def _build_session_summary(db: Session, user: User, session: GameSession) -> dict:
     ensure_session_cash_for_read(db, session, user)
     user_id = user.id
-    rate = get_exchange_rate()
     holdings = _session_holdings(db, user_id, session.id)
+    rate = get_exchange_rate() if _needs_fx(session, holdings) else None
     tickers = [h.ticker for h in holdings]
     prices = get_prices_for_tickers(tickers)
     infos = get_infos_for_tickers(tickers)

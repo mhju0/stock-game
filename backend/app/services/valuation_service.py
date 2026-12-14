@@ -43,7 +43,7 @@ def get_infos_for_tickers(tickers: list[str]) -> dict[str, dict]:
 
 def compute_holdings_value_krw(
     holdings,
-    rate: float,
+    rate: float | None,
     prices: dict[str, float | None] | None = None,
 ) -> float:
     if prices is None:
@@ -56,6 +56,8 @@ def compute_holdings_value_krw(
             raise ValueError(f"Missing market price for {h.ticker}")
         value = price * h.quantity
         if h.currency == "USD":
+            if rate is None:
+                raise ValueError("Missing exchange rate")
             value *= rate
         holdings_value_krw += value
 
@@ -67,21 +69,26 @@ def compute_holdings_value_krw(
 def compute_session_total_value_krw(
     session,
     holdings,
-    rate: float,
+    rate: float | None,
     prices: dict[str, float | None] | None = None,
 ) -> float:
     """Compute a session-scoped total using GameSession.cash_* and scoped holdings."""
     holdings_value_krw = compute_holdings_value_krw(holdings, rate, prices)
     cash_krw = session.cash_krw or 0.0
     cash_usd = session.cash_usd or 0.0
-    total = cash_krw + (cash_usd * rate) + holdings_value_krw
+    if cash_usd and rate is None:
+        raise ValueError("Missing exchange rate")
+    total = cash_krw + (cash_usd * rate if cash_usd else 0.0) + holdings_value_krw
     if not math.isfinite(total):
         raise ValueError("Invalid market price valuation")
     return total
 
 
-def valuation_available(holdings, rate: float, prices: dict) -> bool:
-    return math.isfinite(rate) and rate > 0 and all(
+def valuation_available(holdings, rate: float | None, prices: dict) -> bool:
+    if rate is not None and (not math.isfinite(rate) or rate <= 0):
+        return False
+    return all(
+        (h.currency != "USD" or rate is not None) and
         prices.get(h.ticker) is not None
         and math.isfinite(prices[h.ticker]) and prices[h.ticker] > 0
         and math.isfinite(prices[h.ticker] * h.quantity * (rate if h.currency == "USD" else 1))

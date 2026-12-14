@@ -375,3 +375,12 @@ def test_late_timeout_keeps_concurrently_refreshed_price(monkeypatch, provider_f
     monkeypatch.setattr(provider_fake, "Ticker", refresh_then_fail)
     assert market_data_provider.get_stock_price("AAPL") == 123.0
     assert market_data_provider._price_cache["AAPL"]["value"] == 123.0
+
+
+def test_late_fx_timeout_uses_concurrent_valid_refresh(monkeypatch, provider_fake):
+    def refresh_then_fail(symbol):
+        market_data_provider._exchange_rate_cache.update(value=1411.0, timestamp=market_data_provider.time.time())
+        raise TimeoutError()
+
+    monkeypatch.setattr(provider_fake, "Ticker", refresh_then_fail)
+    assert market_data_provider.get_exchange_rate() == 1411.0

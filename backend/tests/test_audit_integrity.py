@@ -326,3 +326,19 @@ def test_fx_outage_preserves_status_and_saved_final_without_snapshot(client, aut
     assert result["ending_value_krw"] == 123456
     assert result["starting_value_krw"] is None
     assert result["total_return_krw"] is result["total_return_pct"] is None
+
+
+def test_krw_only_session_does_not_require_fx(client, auth_headers, db_session, registered_user):
+    session = make_session(db_session, registered_user["user_id"])
+    session.starting_balance_usd = session.cash_usd = 0
+    db_session.add(Holding(user_id=session.user_id, game_session_id=session.id, ticker="005930.KS",
+                           market="KR", currency="KRW", quantity=2, avg_price=90))
+    db_session.commit()
+    path = f"/game/sessions/{session.id}"
+    with patch("app.routes.game.get_exchange_rate", side_effect=AssertionError("KRW needs no FX")):
+        listed = client.get(path, headers=auth_headers).json()["session"]
+        status = client.get(path + "/status", headers=auth_headers).json()
+        summary = client.get(path + "/summary", headers=auth_headers).json()
+    assert listed["current_value_krw"] == status["current_value_krw"] == summary["current_value"] == 1200
+    assert listed["current_return_pct"] == status["current_return_pct"] == 20
+    assert not listed["valuation_uses_live_fx"]

@@ -183,21 +183,32 @@ class ExchangeRateUnavailable(RuntimeError):
     """No usable USD/KRW quote within the cache lifetime."""
 
 
-def get_exchange_rate() -> float:
-    now = time.time()
+def _fresh_exchange_rate(now: float) -> float | None:
     cached = _exchange_rate_cache.copy()
     value = cached["value"]
     if (value is not None and math.isfinite(value) and value > 0
             and 0 <= now - cached["timestamp"] < EXCHANGE_RATE_CACHE_TTL):
         return value
 
+    return None
+
+
+def get_exchange_rate() -> float:
+    now = time.time()
+    cached = _fresh_exchange_rate(now)
+    if cached is not None:
+        return cached
     try:
         data = yf.Ticker("KRW=X").history(period="1d")
         rate = round(float(data["Close"].iloc[-1]), 2)
+        if not math.isfinite(rate) or rate <= 0:
+            raise ValueError("Invalid USD/KRW close")
     except Exception as exc:
+        # A parallel refresh may have succeeded during the request.
+        cached = _fresh_exchange_rate(time.time())
+        if cached is not None:
+            return cached
         raise ExchangeRateUnavailable() from exc
-    if not math.isfinite(rate) or rate <= 0:
-        raise ExchangeRateUnavailable()
     _exchange_rate_cache.update({"value": rate, "timestamp": now})
     return rate
 

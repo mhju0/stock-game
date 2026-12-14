@@ -36,7 +36,11 @@ def read_current_session(db: Session, user: User) -> GameSession | None:
     return session
 
 
-def session_starting_value_krw(session: GameSession, rate: float) -> float:
+def session_starting_value_krw(session: GameSession, rate: float | None) -> float:
+    if not session.starting_balance_usd:
+        return session.starting_balance_krw or 0.0
+    if rate is None:
+        raise ValueError("Missing exchange rate")
     return (session.starting_balance_krw or 0.0) + (
         (session.starting_balance_usd or 0.0) * rate
     )
