@@ -68,6 +68,11 @@ def _is_fresh(entry: dict, now: float, ttl: float) -> bool:
 def _store(cache: dict, key: str, value: Any, now: float) -> Any:
     # Plain dicts preserve insertion order, so the first key is the oldest.
     with _cache_store_lock:
+        if cache is _price_cache and value is None:
+            # A concurrent request may have refreshed this ticker while we waited.
+            current = cache.get(key)
+            if current and current["value"] is not None and _is_fresh(current, time.time(), PRICE_CACHE_TTL):
+                return current["value"]
         while len(cache) >= MAX_CACHE_KEYS:
             cache.pop(next(iter(cache)))
         cache[key] = {"value": value, "ts": now}

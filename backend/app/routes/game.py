@@ -88,6 +88,14 @@ def _session_snapshots(
     )
 
 
+def _optional_exchange_rate() -> float | None:
+    # Keep lifecycle, saved results and committed session changes readable during outages.
+    try:
+        return get_exchange_rate()
+    except ExchangeRateUnavailable:
+        return None
+
+
 def _saved_session_values(session, first_snapshot, last_snapshot, has_activity, rate):
     if first_snapshot:
         starting_value = first_snapshot.total_value_krw
@@ -231,11 +239,7 @@ def _serialize_sessions(db: Session, user: User, sessions: list[GameSession]) ->
         resolve_session_lifecycle_state(s) == "active" or s.id not in first_snapshots
         for s in sessions
     )
-    try:
-        rate = get_exchange_rate() if needs_live_rate else None
-    except ExchangeRateUnavailable:
-        # Creation and edits have already committed. Keep the saved games readable.
-        rate = None
+    rate = _optional_exchange_rate() if needs_live_rate else None
     prices = get_prices_for_tickers([
         holding.ticker for session in sessions
         if resolve_session_lifecycle_state(session) == "active"
@@ -313,10 +317,12 @@ def _build_session_status(db: Session, user: User, session: GameSession) -> dict
         if start_date
         else session.duration_days - days_remaining
     )
-    rate = get_exchange_rate()
-    holdings = _session_holdings(db, user.id, session.id)
-    current_value = _session_current_value_krw(session, holdings, rate)
-    starting_value = session_starting_value_krw(session, rate)
+    rate = _optional_exchange_rate()
+    current_value = starting_value = None
+    if rate is not None:
+        holdings = _session_holdings(db, user.id, session.id)
+        current_value = _session_current_value_krw(session, holdings, rate)
+        starting_value = session_starting_value_krw(session, rate)
     lifecycle_state = resolve_session_lifecycle_state(session, now)
 
     return {
@@ -453,7 +459,7 @@ def _build_session_result(db: Session, user: User, session: GameSession) -> dict
     needs_cash_fx = session.final_value_krw is None and not has_activity and session.cash_usd
     start_rate = None
     if not first_snapshot and (session.starting_balance_usd or needs_cash_fx):
-        start_rate = get_exchange_rate()
+        start_rate = _optional_exchange_rate()
 
     starting_value, ending_value, starting_source, ending_source = _saved_session_values(
         session, first_snapshot, last_snapshot, has_activity, start_rate,
@@ -461,7 +467,7 @@ def _build_session_result(db: Session, user: User, session: GameSession) -> dict
 
     total_return = None
     total_return_pct = None
-    if ending_value is not None:
+    if ending_value is not None and starting_value is not None:
         total_return = ending_value - starting_value
         if starting_value:
             total_return_pct = (total_return / starting_value) * 100
@@ -534,7 +540,7 @@ def _build_session_result(db: Session, user: User, session: GameSession) -> dict
         "end_date": end_date.isoformat() if end_date else None,
         "completed_at": _iso(session.completed_at),
         "duration_days": session.duration_days,
-        "starting_value_krw": round(starting_value, 2),
+        "starting_value_krw": round(starting_value, 2) if starting_value is not None else None,
         "starting_value_source": starting_source,
         "ending_value_krw": round(ending_value, 2) if ending_value is not None else None,
         "ending_value_source": ending_source,

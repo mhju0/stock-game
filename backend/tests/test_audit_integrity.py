@@ -309,3 +309,20 @@ def test_fx_outage_keeps_new_session_readable(client, auth_headers, db_session):
         assert session["current_value_krw"] is None
         assert session["current_return_pct"] is None
         assert db_session.query(GameSession).one().id == session["id"]
+
+
+def test_fx_outage_preserves_status_and_saved_final_without_snapshot(client, auth_headers, db_session, registered_user):
+    session = make_session(db_session, registered_user["user_id"])
+    session.status = "completed"
+    session.is_active = False
+    session.final_value_krw = 123456
+    db_session.commit()
+    path = f"/game/sessions/{session.id}"
+    with patch("app.routes.game.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable):
+        status = client.get(path + "/status", headers=auth_headers).json()
+        result = client.get(path + "/result", headers=auth_headers).json()
+    assert status["status"] == "completed"
+    assert status["current_value_krw"] is None
+    assert result["ending_value_krw"] == 123456
+    assert result["starting_value_krw"] is None
+    assert result["total_return_krw"] is result["total_return_pct"] is None

@@ -188,7 +188,9 @@ function Game() {
 
         <div className="metric-grid">
           <ResultMetric label={t('game.startingValue')}>
-            {formatKRW(completedResult.starting_value_krw)}
+            {Number.isFinite(completedResult.starting_value_krw)
+              ? formatKRW(completedResult.starting_value_krw)
+              : t('common.unavailable')}
           </ResultMetric>
           <ResultMetric label={t(completedResult.ending_value_source === 'cash_only_session_balance' ? 'game.cashOnlyValue' : 'game.endingValue')}>
             {completedResult.ending_value_krw === null || completedResult.ending_value_krw === undefined

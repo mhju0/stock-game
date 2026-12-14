@@ -67,7 +67,7 @@ async function seedAuthenticatedUser(page, username = 'test-user', { lang = 'en'
   }, { name: username, lang, theme })
 }
 
-async function installApiFixture(page) {
+async function installApiFixture(page, resultOverrides = {}) {
   let purchaseComplete = false
 
   await page.route('http://127.0.0.1:8000/**', async (route) => {
@@ -123,6 +123,7 @@ async function installApiFixture(page) {
         best_stock: null,
         worst_stock: null,
         final_holdings: [appleHolding],
+        ...resultOverrides,
       })
     }
     if (pathname === '/game/sessions/101/analytics/performance') {
@@ -1068,3 +1069,25 @@ test('keeps the newest stock search results when an earlier response arrives lat
   await expect(microsoft).toBeVisible()
   await expect(page.getByRole('button', { name: /Apple.*View details/ })).toHaveCount(0)
 })
+
+for (const [lang, theme, missing] of [['ko', 'dark', '확인 불가'], ['en', 'light', 'Unavailable']]) {
+  test(`preserves saved results without starting FX in ${lang}`, async ({ page }) => {
+    await seedAuthenticatedUser(page, 'test-user', { lang, theme })
+    await installApiFixture(page, {
+      starting_value_krw: null,
+      total_return_krw: null,
+      total_return_pct: null,
+      ending_value_source: 'session_final_value',
+      ending_value_as_of: null,
+    })
+    await page.goto('/games/202')
+    const grid = page.locator('.metric-grid').first()
+    await expect(grid.getByText(missing, { exact: true })).toHaveCount(3)
+    await expect(grid).toContainText('₩10,800,000')
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 })
+      await expect(grid).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    }
+  })
+}

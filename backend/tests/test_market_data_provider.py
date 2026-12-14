@@ -365,3 +365,13 @@ class TestExchangeRate:
         with pytest.raises(market_data_provider.ExchangeRateUnavailable):
             market_data_provider.get_exchange_rate()
         assert market_data_provider._exchange_rate_cache["value"] is None
+
+
+def test_late_timeout_keeps_concurrently_refreshed_price(monkeypatch, provider_fake):
+    def refresh_then_fail(symbol):
+        market_data_provider._store(market_data_provider._price_cache, symbol, 123.0, market_data_provider.time.time())
+        raise TimeoutError()
+
+    monkeypatch.setattr(provider_fake, "Ticker", refresh_then_fail)
+    assert market_data_provider.get_stock_price("AAPL") == 123.0
+    assert market_data_provider._price_cache["AAPL"]["value"] == 123.0
