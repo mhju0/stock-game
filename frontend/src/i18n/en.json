@@ -246,7 +246,7 @@
   "auth": {
     "signingIn": "Signing in…",
     "demoReadOnlyTitle": "Read-only demo",
-    "demoReadOnlyBody": "The shared demo is read-only. Create your own account to start a game, buy and sell stocks, and save a watchlist.",
+    "demoReadOnlyBody": "The shared demo is read-only. Use your own account to save a watchlist. New games require an open historical period.",
     "keepExploring": "Keep exploring",
     "createOwnAccount": "Create an account",
     "demoMaintainerTitle": "Demo maintenance",

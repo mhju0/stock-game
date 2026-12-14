@@ -1145,3 +1145,19 @@ test('the shared demo opens saved games without offering creation', async ({ pag
   await expect(page.locator('html')).toHaveAttribute('data-demo-event', 'demo_loaded')
   await expect(page.locator('a[href="/time-machine/new"]')).toHaveCount(0)
 })
+
+test('visitors can reach the demo guide after the welcome page loads', async ({ page }) => {
+  await page.goto('/time-machine')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.locator('.entry-nav a[href^="/guide.html"]').click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('demo funds')
+})
+
+test('an empty demo does not suggest starting a game', async ({ page }) => {
+  await seedAuthenticatedUser(page, 'demo')
+  await page.route(url => url.pathname === '/game/sessions', route => route.fulfill({ json: { sessions: [] } }))
+  await page.goto('/games')
+  await expect(page.getByText('No active games')).toBeVisible()
+  await expect(page.getByText(/start a new game/i)).toHaveCount(0)
+})

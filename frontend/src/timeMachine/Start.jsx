@@ -147,6 +147,7 @@ export function Welcome({ showGuide }) {
           </div>
         </div>
         <nav className="entry-nav" aria-label={t('common.mainNavigation')}>
+          <a href={ko ? '/guide.html#ko' : '/guide.html'}>{ko ? '데모 이용 방법' : 'Demo guide'}</a>
           <Link to={`${base}/games`}>{t('entry.historicalSaves')}</Link>
           <Link to={`${base}/records`}>{ko ? '기록' : 'Records'}</Link>
           <Link to={`${base}/daily`}>{ko ? '오늘의 도전' : 'Daily challenge'}</Link>

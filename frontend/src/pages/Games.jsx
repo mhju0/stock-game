@@ -497,7 +497,7 @@ function Games() {
       {sessions.length === 0 && (
         <PageState
           title={t('games.emptyTitle')}
-          body={t('games.emptyBody')}
+          body={readOnly ? undefined : t('games.emptyBody')}
           actionLabel={readOnly ? undefined : t('games.create')}
           onAction={() => navigate('/time-machine/new')}
         />

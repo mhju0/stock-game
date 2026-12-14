@@ -246,7 +246,7 @@
   "auth": {
     "signingIn": "로그인 중…",
     "demoReadOnlyTitle": "읽기 전용 데모",
-    "demoReadOnlyBody": "데모에서는 둘러보기만 할 수 있어요. 내 계정을 만들면 게임을 시작하고 주식을 사고팔거나 관심 종목을 저장할 수 있어요.",
+    "demoReadOnlyBody": "데모에서는 둘러보기만 할 수 있어요. 내 계정에서는 관심 종목을 저장할 수 있어요. 새 게임은 선택할 수 있는 과거 기간이 있을 때만 시작할 수 있어요.",
     "keepExploring": "계속 둘러보기",
     "createOwnAccount": "내 계정 만들기",
     "demoMaintainerTitle": "데모 관리",
