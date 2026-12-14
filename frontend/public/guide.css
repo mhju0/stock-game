@@ -1,0 +1,11 @@
+:root{color-scheme:light dark;font:112.5%/1.6 system-ui}
+body{max-width:37rem;padding:0 6% 4rem;margin:auto;word-break:keep-all;overflow-wrap:anywhere}
+header{display:flex;align-items:center;gap:.6em;font-weight:700;font-size:.9rem;padding:1em 0;border-bottom:1px solid GrayText}
+header a{margin-left:auto}
+h1,h2{line-height:1.12;letter-spacing:-.045em;text-wrap:balance;margin:1em 0 .5em}
+h1{font-size:clamp(2rem,6vw,3.6rem)}
+ol{padding-left:1.4em}
+li{margin:.8em 0;padding-left:.3em}
+a{color:inherit;text-underline-offset:.2em;display:inline-block;padding:.6em 0}
+.go{background:CanvasText;color:Canvas;border-radius:.4em;text-decoration:none;padding:.65em 1em;font-weight:650;margin:.25em 1em .25em 0}
+section{border-top:1px solid GrayText;margin-top:3rem;padding-top:1em}

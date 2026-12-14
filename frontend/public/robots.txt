@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /games
+Disallow: /game/
+Disallow: /login
+Disallow: /register
+
+Sitemap: https://stock-game-gray.vercel.app/sitemap.xml
