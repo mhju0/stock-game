@@ -158,7 +158,7 @@ function Portfolio() {
             </div>
             <div className="asset-total">{fmtDual(account.total_value_krw)}</div>
             <div className={`asset-chip ${Number.isFinite(account.daily_change_pct) ? dayUp ? 'up' : 'down' : ''}`}>
-              <span>{Number.isFinite(account.daily_change_krw) ? `${dayUp ? '+' : '-'}${fmtDual(Math.abs(account.daily_change_krw))}` : t('common.unavailable')}</span>
+              <span>{Number.isFinite(account.daily_change_krw) && (displayCurrency === 'KRW' || rate > 0) ? `${dayUp ? '+' : '-'}${fmtDual(Math.abs(account.daily_change_krw))}` : t('common.unavailable')}</span>
               <span className="asset-chip-sep" aria-hidden="true" />
               <span title={account.daily_change_reference_date || undefined}>{Number.isFinite(account.daily_change_pct) ? `${dayUp ? '+' : ''}${account.daily_change_pct}%` : t('common.unavailable')} {t(account.daily_change_basis === 'previous_snapshot' ? 'dashboard.sinceSnapshot' : account.daily_change_basis === 'starting_value' ? 'dashboard.sinceStart' : 'dashboard.today')}</span>
             </div>

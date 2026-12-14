@@ -517,7 +517,7 @@ function Game() {
             <p style={{ color: 'var(--danger)', marginBottom: 12 }}>
               {errors.performance?.message || t(missingBaseline ? 'common.valuationUnavailable' : 'common.loadError')}
             </p>
-            <button className="btn btn-primary" onClick={actions.retryPerformance}>
+            <button className="btn btn-primary" onClick={missingBaseline ? actions.refresh : actions.retryPerformance}>
               {t('common.retry')}
             </button>
           </div>

@@ -1116,6 +1116,9 @@ test('missing FX never turns USD holdings or cash into zero won', async ({ page 
 test('missing starting FX suppresses the return chart until retry succeeds', async ({ page }) => {
   await seedAuthenticatedUser(page)
   await installApiFixture(page)
+  await page.route('**/game/sessions/101/status', route => route.fulfill({
+    json: { ...activeSession, current_value_krw: null, current_return_pct: null },
+  }), { times: 1 })
   await page.route('**/game/sessions/101/analytics/performance', route => route.fulfill({
     json: { starting_value: null, valuation_available: false, snapshots: [
       { date: '2026-08-01', value: 100 }, { date: '2026-08-30', value: 120 },
@@ -1124,6 +1127,9 @@ test('missing starting FX suppresses the return chart until retry succeeds', asy
   await page.goto('/games/101')
   await expect(page.getByText(/Some market prices are unavailable/)).toBeVisible()
   await expect(page.locator('.chart-visual')).toHaveCount(0)
+  await expect(page.locator('.overview-hero-value')).toHaveText('Unavailable')
   await page.getByRole('button', { name: /retry|try again/i }).click()
+  await expect(page.locator('.overview-hero-value')).toHaveText('₩10,250,000')
+  await expect(page.locator('.overview-return')).toContainText('+2.5%')
   await expect(page.locator('.chart-visual').first()).toBeVisible()
 })
