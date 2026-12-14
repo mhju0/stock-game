@@ -28,6 +28,7 @@ from app.routes.history import router as history_router
 from app.routes.historical_games import router as historical_games_router
 from app.routes.users import router as users_router
 from app.routes.stocks import router as stocks_router
+from app.services.market_data_provider import ExchangeRateUnavailable
 from app.services.market_service import schedule_refresh
 from app.services.snapshot_service import run_snapshot_batch
 from app.services.seed_service import load_market_anchor, seed_demo
@@ -213,6 +214,11 @@ async def add_security_headers(request, call_next):
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     return response
+
+
+@app.exception_handler(ExchangeRateUnavailable)
+async def exchange_rate_unavailable(request: Request, exc: ExchangeRateUnavailable):
+    return JSONResponse(status_code=503, content={"detail": "Exchange rate temporarily unavailable"})
 
 
 @app.exception_handler(RequestValidationError)

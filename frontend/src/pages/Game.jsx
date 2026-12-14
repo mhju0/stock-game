@@ -40,21 +40,22 @@ function Game() {
     status,
     summary,
   } = useGameSessionLifecycle(currentUserId, sessionId)
+  const missingBaseline = performance != null && !(performance.starting_value > 0)
   const portfolioData = useMemo(() => {
-    if (!Array.isArray(performance?.snapshots)) return []
+    if (missingBaseline || !Array.isArray(performance?.snapshots)) return []
     const startVal = performance.starting_value
     return performance.snapshots.map((snapshot) => ({
       date: snapshot.date.split('T')[0],
-      change_pct: startVal ? ((snapshot.value - startVal) / startVal) * 100 : 0,
+      change_pct: ((snapshot.value - startVal) / startVal) * 100,
       value: snapshot.value,
     }))
-  }, [performance])
+  }, [performance, missingBaseline])
 
   useEffect(() => {
     let current = true
     setBenchmarkData([])
     setBenchmarkError('')
-    if (!active || !Array.isArray(performance?.snapshots)) return
+    if (!active || missingBaseline || !Array.isArray(performance?.snapshots)) return
     // Benchmark window = the game's elapsed days (not full duration), so the
     // 0% baseline of both lines is the game start date.
     const days = Math.max(2, Math.ceil(status.days_elapsed ?? status.duration_days))
@@ -66,7 +67,7 @@ function Game() {
         .then(bd => { if (current && Array.isArray(bd)) setBenchmarkData(bd) })
     }
     return () => { current = false }
-  }, [active, performance, status, benchmarkIndex, benchmarkRetry])
+  }, [active, performance, status, benchmarkIndex, benchmarkRetry, missingBaseline])
 
   const mergedChartData = useMemo(() => {
     const map = {}
@@ -84,7 +85,7 @@ function Game() {
     ? Math.round(Math.min(100, Math.max(0, ((status.days_elapsed || 0) / status.duration_days) * 100)))
     : 0
 
-  const formatKRW = (v) => formatMoney(v, 'KRW')
+  const formatKRW = (v) => Number.isFinite(v) ? formatMoney(v, 'KRW') : t('common.unavailable')
   const isKo = i18n.language === 'ko'
   const locale = isKo ? 'ko-KR' : 'en-US'
   const openReplaySetup = (completedResult) => {
@@ -188,7 +189,9 @@ function Game() {
 
         <div className="metric-grid">
           <ResultMetric label={t('game.startingValue')}>
-            {formatKRW(completedResult.starting_value_krw)}
+            {Number.isFinite(completedResult.starting_value_krw)
+              ? formatKRW(completedResult.starting_value_krw)
+              : t('common.unavailable')}
           </ResultMetric>
           <ResultMetric label={t(completedResult.ending_value_source === 'cash_only_session_balance' ? 'game.cashOnlyValue' : 'game.endingValue')}>
             {completedResult.ending_value_krw === null || completedResult.ending_value_krw === undefined
@@ -509,12 +512,12 @@ function Game() {
           <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text-secondary)' }}>
             {t('common.loading')}
           </div>
-        ) : performanceError ? (
+        ) : performanceError || missingBaseline ? (
           <div style={{ padding: '24px 0', textAlign: 'center' }}>
             <p style={{ color: 'var(--danger)', marginBottom: 12 }}>
-              {errors.performance?.message || t('common.loadError')}
+              {errors.performance?.message || t(missingBaseline ? 'common.valuationUnavailable' : 'common.loadError')}
             </p>
-            <button className="btn btn-primary" onClick={actions.retryPerformance}>
+            <button className="btn btn-primary" onClick={missingBaseline ? actions.refresh : actions.retryPerformance}>
               {t('common.retry')}
             </button>
           </div>

@@ -135,6 +135,14 @@ class TestSearchTransport:
         ]
 
 
+def test_missing_latest_close_does_not_reuse_earlier_row(provider_fake):
+    for symbol in ("AAPL", "KRW=X"):
+        provider_fake.history_by_symbol[symbol] = close_frame(1400.0, float("nan"))
+    assert market_data_provider.get_stock_price("AAPL") is None
+    with pytest.raises(market_data_provider.ExchangeRateUnavailable):
+        market_data_provider.get_exchange_rate()
+
+
 class TestLatestPrice:
     def test_valid_close_is_rounded_and_cached(self, provider_fake):
         provider_fake.history_by_symbol["AAPL"] = close_frame(123.456)
@@ -143,12 +151,12 @@ class TestLatestPrice:
         assert market_data_provider.get_stock_price("AAPL") == 123.46
         assert len(provider_fake.history_calls) == 1
 
-    def test_timeout_uses_stale_cache(self, provider_fake, monkeypatch):
+    def test_timeout_rejects_stale_price(self, provider_fake, monkeypatch):
         market_data_provider._price_cache["AAPL"] = {"value": 111.0, "ts": 0}
         monkeypatch.setattr(market_data_provider.time, "time", lambda: 1_000)
         provider_fake.history_by_symbol["AAPL"] = TimeoutError("slow")
 
-        assert market_data_provider.get_stock_price("AAPL") == 111.0
+        assert market_data_provider.get_stock_price("AAPL") is None
 
     @pytest.mark.parametrize(
         "frame",
@@ -328,11 +336,12 @@ class TestBenchmarkHistory:
 
 
 class TestExchangeRate:
-    def test_timeout_empty_or_malformed_uses_default(self, provider_fake):
+    def test_timeout_empty_or_malformed_raises_unavailable(self, provider_fake):
         for frame in (TimeoutError("slow"), pd.DataFrame(), pd.DataFrame({"Open": [1.0]})):
             provider_fake.history_by_symbol["KRW=X"] = frame
             market_data_provider._exchange_rate_cache.update({"value": None, "timestamp": 0})
-            assert market_data_provider.get_exchange_rate() == 1350.0
+            with pytest.raises(market_data_provider.ExchangeRateUnavailable):
+                market_data_provider.get_exchange_rate()
 
     def test_valid_rate_is_cached(self, provider_fake):
         provider_fake.history_by_symbol["KRW=X"] = close_frame(1400.0)
@@ -341,16 +350,37 @@ class TestExchangeRate:
         assert market_data_provider.get_exchange_rate() == 1400.0
         assert len(provider_fake.history_calls) == 1
 
-    def test_timeout_uses_expired_stale_rate(self, provider_fake, monkeypatch):
+    def test_timeout_rejects_expired_rate(self, provider_fake, monkeypatch):
         market_data_provider._exchange_rate_cache.update({"value": 1390.0, "timestamp": 0})
         monkeypatch.setattr(market_data_provider.time, "time", lambda: 10_000)
         provider_fake.history_by_symbol["KRW=X"] = TimeoutError("slow")
 
-        assert market_data_provider.get_exchange_rate() == 1390.0
+        with pytest.raises(market_data_provider.ExchangeRateUnavailable):
+            market_data_provider.get_exchange_rate()
 
     @pytest.mark.parametrize("value", [float("nan"), 0.0, -1.0])
-    def test_invalid_rate_uses_default_without_caching(self, provider_fake, value):
+    def test_invalid_rate_raises_unavailable_without_caching(self, provider_fake, value):
         provider_fake.history_by_symbol["KRW=X"] = close_frame(value)
 
-        assert market_data_provider.get_exchange_rate() == 1350.0
+        with pytest.raises(market_data_provider.ExchangeRateUnavailable):
+            market_data_provider.get_exchange_rate()
         assert market_data_provider._exchange_rate_cache["value"] is None
+
+
+def test_late_timeout_keeps_concurrently_refreshed_price(monkeypatch, provider_fake):
+    def refresh_then_fail(symbol):
+        market_data_provider._store(market_data_provider._price_cache, symbol, 123.0, market_data_provider.time.time())
+        raise TimeoutError()
+
+    monkeypatch.setattr(provider_fake, "Ticker", refresh_then_fail)
+    assert market_data_provider.get_stock_price("AAPL") == 123.0
+    assert market_data_provider._price_cache["AAPL"]["value"] == 123.0
+
+
+def test_late_fx_timeout_uses_concurrent_valid_refresh(monkeypatch, provider_fake):
+    def refresh_then_fail(symbol):
+        market_data_provider._exchange_rate_cache.update(value=1411.0, timestamp=market_data_provider.time.time())
+        raise TimeoutError()
+
+    monkeypatch.setattr(provider_fake, "Ticker", refresh_then_fail)
+    assert market_data_provider.get_exchange_rate() == 1411.0

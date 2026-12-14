@@ -11,7 +11,6 @@ yfinance and assert the bad value is rejected.
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
-import math
 import pandas as pd
 import pytest
 
@@ -71,12 +70,11 @@ class TestGetStockPriceGuard:
 
 
 class TestGetExchangeRateGuard:
-    def test_nan_rate_falls_back_and_is_not_cached(self):
+    def test_nan_rate_raises_and_is_not_cached(self):
         exchange_service.cached_rate = {"value": None, "timestamp": 0}
         with patch.object(market_data_provider, "yf", _yf_with_close(float("nan"))):
-            rate = exchange_service.get_exchange_rate()
-        assert rate == 1350.0
-        assert not math.isnan(rate)
+            with pytest.raises(market_data_provider.ExchangeRateUnavailable):
+                exchange_service.get_exchange_rate()
         # A NaN must never poison the cache for the rest of the process lifetime.
         assert exchange_service.cached_rate["value"] is None
 

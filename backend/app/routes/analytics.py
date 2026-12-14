@@ -5,6 +5,7 @@ from app.auth import get_current_user
 from app.database import get_db
 from app.models import Holding, PortfolioSnapshot, Transaction, User
 from app.services.exchange_service import get_exchange_rate
+from app.services.market_data_provider import ExchangeRateUnavailable
 from app.services.game_session_service import get_owned_session
 from app.services.portfolio_compatibility import (
     ensure_session_cash_for_read,
@@ -44,25 +45,37 @@ def _performance_snapshots(
     return recent
 
 
+def _performance_rate(holdings, cash_usd, starting_usd):
+    if not (cash_usd or starting_usd or any(h.currency == "USD" for h in holdings)):
+        return None
+    try:
+        return get_exchange_rate()
+    except ExchangeRateUnavailable:
+        return None
+
+
 def _performance_response(
     *,
     cash_krw: float,
     cash_usd: float,
     holdings: list[Holding],
     snapshots: list[PortfolioSnapshot],
-    starting_value: float,
-    rate: float,
+    starting_value: float | None,
+    rate: float | None,
 ) -> dict:
     prices = get_prices_for_tickers([h.ticker for h in holdings])
-    available = valuation_available(holdings, rate, prices)
-    current = (cash_krw + (cash_usd * rate) + compute_holdings_value_krw(holdings, rate, prices)) if available else None
+    available = (not cash_usd or rate is not None) and valuation_available(holdings, rate, prices)
+    current = None
+    if available:
+        current = cash_krw + (cash_usd * rate if cash_usd else 0.0) + compute_holdings_value_krw(holdings, rate, prices)
+    available = available and starting_value is not None
     total_return = current - starting_value if available else None
     total_return_pct = ((total_return / starting_value) * 100 if starting_value else 0) if available else None
 
     return {
         **valuation_fields(available),
         "starting_value": starting_value,
-        "current_value": round(current, 2) if available else None,
+        "current_value": round(current, 2) if current is not None else None,
         "total_return": round(total_return, 2) if available else None,
         "total_return_pct": round(total_return_pct, 2) if available else None,
         "snapshots": [
@@ -82,7 +95,7 @@ def _by_stock_response(
     holdings: list[Holding],
     transactions: list[Transaction],
 ) -> list[dict]:
-    rate = get_exchange_rate()
+    rate = get_exchange_rate() if any(h.currency == "USD" for h in holdings) else None
     tickers = [h.ticker for h in holdings]
     prices = get_prices_for_tickers(tickers)
     infos = get_infos_for_tickers(tickers)
@@ -136,7 +149,7 @@ def _by_stock_response(
 
 
 def _by_sector_response(holdings: list[Holding]) -> list[dict]:
-    rate = get_exchange_rate()
+    rate = get_exchange_rate() if any(h.currency == "USD" for h in holdings) else None
     tickers = [h.ticker for h in holdings]
     prices = get_prices_for_tickers(tickers)
     infos = get_infos_for_tickers(tickers)
@@ -211,8 +224,8 @@ def get_session_performance(
 ):
     session = get_owned_session(db, current_user, session_id)
     ensure_session_cash_for_read(db, session, current_user)
-    rate = get_exchange_rate()
     holdings = holdings_query(db, current_user.id, session.id).all()
+    rate = _performance_rate(holdings, session.cash_usd, session.starting_balance_usd)
     snapshots = _performance_snapshots(db, current_user.id, session.id, limit)
     return _performance_response(
         cash_krw=session.cash_krw or 0.0,
@@ -238,17 +251,18 @@ def get_performance(
         session,
         (PortfolioSnapshot, Holding),
     )
-    rate = get_exchange_rate()
     holdings = holdings_query(db, user_id, game_session_id).all()
     snapshots = _performance_snapshots(db, user_id, game_session_id, limit)
 
     if session and game_session_id == session.id:
         cash_krw = session.cash_krw or 0.0
         cash_usd = session.cash_usd or 0.0
+        rate = _performance_rate(holdings, cash_usd, session.starting_balance_usd)
         starting_value = session_starting_value_krw(session, rate)
     else:
         cash_krw = current_user.balance_krw
         cash_usd = current_user.balance_usd
+        rate = _performance_rate(holdings, cash_usd, 0)
         starting_value = legacy_starting_value_krw(session)
 
     return _performance_response(

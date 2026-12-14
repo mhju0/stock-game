@@ -90,7 +90,7 @@ def test_stale_cache_during_outage_retries_each_price_once(counting_provider):
     prices, infos = _prices_and_infos()
 
     assert counting_provider.calls["history"] == len(TICKERS)
-    assert prices == warm_prices
+    assert prices == dict.fromkeys(warm_prices)
     assert infos == warm_infos
 
 

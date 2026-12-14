@@ -21,3 +21,8 @@ export function formatDateTime(isoDate, locale = 'en-US', withTime = true) {
   }
   return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
 }
+
+export function usdToKrw(amount, rate) {
+  if (amount === 0) return 0
+  return Number.isFinite(amount) && Number.isFinite(rate) && rate > 0 ? amount * rate : null
+}

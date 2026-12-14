@@ -67,7 +67,7 @@ async function seedAuthenticatedUser(page, username = 'test-user', { lang = 'en'
   }, { name: username, lang, theme })
 }
 
-async function installApiFixture(page) {
+async function installApiFixture(page, resultOverrides = {}) {
   let purchaseComplete = false
 
   await page.route('http://127.0.0.1:8000/**', async (route) => {
@@ -123,6 +123,7 @@ async function installApiFixture(page) {
         best_stock: null,
         worst_stock: null,
         final_holdings: [appleHolding],
+        ...resultOverrides,
       })
     }
     if (pathname === '/game/sessions/101/analytics/performance') {
@@ -1067,4 +1068,68 @@ test('keeps the newest stock search results when an earlier response arrives lat
   await (await earlierResponse).finished()
   await expect(microsoft).toBeVisible()
   await expect(page.getByRole('button', { name: /Apple.*View details/ })).toHaveCount(0)
+})
+
+for (const [lang, theme, missing] of [['ko', 'dark', '확인 불가'], ['en', 'light', 'Unavailable']]) {
+  test(`preserves saved results without starting FX in ${lang}`, async ({ page }) => {
+    await seedAuthenticatedUser(page, 'test-user', { lang, theme })
+    await installApiFixture(page, {
+      starting_value_krw: null,
+      total_return_krw: null,
+      total_return_pct: null,
+      ending_value_source: 'session_final_value',
+      ending_value_as_of: null,
+    })
+    await page.goto('/games/202')
+    const grid = page.locator('.metric-grid').first()
+    await expect(grid.getByText(missing, { exact: true })).toHaveCount(3)
+    await expect(grid).toContainText('₩10,800,000')
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 })
+      await expect(grid).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    }
+  })
+}
+
+test('missing FX never turns USD holdings or cash into zero won', async ({ page }) => {
+  await seedAuthenticatedUser(page)
+  await installApiFixture(page)
+  await page.route('**/game/sessions/101/portfolio/account', route => route.fulfill({
+    json: { ...account, exchange_rate: null, valuation_available: false, total_value_krw: null,
+      daily_change_krw: null, daily_change_pct: null },
+  }))
+  await page.route('**/game/sessions/101/portfolio/holdings', route => route.fulfill({ json: [appleHolding] }))
+  for (const screen of ['dashboard', 'portfolio']) {
+    await page.goto('/games/101/' + screen)
+    const amounts = page.locator('.asset-break .v')
+    await expect(amounts.nth(0)).toHaveText('₩0')
+    await expect(amounts.nth(1)).toHaveText('Unavailable')
+    await expect(amounts.nth(2)).toHaveText('₩5,000,000')
+    await expect(amounts.nth(3)).toHaveText('Unavailable')
+    await page.getByRole('button', { name: '$', exact: true }).click()
+    await expect(amounts.nth(1)).toHaveText('$185.00')
+    await expect(amounts.nth(3)).toHaveText('$3,888.89')
+  }
+})
+
+test('missing starting FX suppresses the return chart until retry succeeds', async ({ page }) => {
+  await seedAuthenticatedUser(page)
+  await installApiFixture(page)
+  await page.route('**/game/sessions/101/status', route => route.fulfill({
+    json: { ...activeSession, current_value_krw: null, current_return_pct: null },
+  }), { times: 1 })
+  await page.route('**/game/sessions/101/analytics/performance', route => route.fulfill({
+    json: { starting_value: null, valuation_available: false, snapshots: [
+      { date: '2026-08-01', value: 100 }, { date: '2026-08-30', value: 120 },
+    ] },
+  }), { times: 1 })
+  await page.goto('/games/101')
+  await expect(page.getByText(/Some market prices are unavailable/)).toBeVisible()
+  await expect(page.locator('.chart-visual')).toHaveCount(0)
+  await expect(page.locator('.overview-hero-value')).toHaveText('Unavailable')
+  await page.getByRole('button', { name: /retry|try again/i }).click()
+  await expect(page.locator('.overview-hero-value')).toHaveText('₩10,250,000')
+  await expect(page.locator('.overview-return')).toContainText('+2.5%')
+  await expect(page.locator('.chart-visual').first()).toBeVisible()
 })
