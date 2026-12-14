@@ -1133,3 +1133,15 @@ test('missing starting FX suppresses the return chart until retry succeeds', asy
   await expect(page.locator('.overview-return')).toContainText('+2.5%')
   await expect(page.locator('.chart-visual').first()).toBeVisible()
 })
+
+test('the shared demo opens saved games without offering creation', async ({ page }) => {
+  await seedAuthenticatedUser(page, 'demo')
+  await page.addInitScript(() => {
+    window.addEventListener('product-action', event => {
+      document.documentElement.dataset.demoEvent = event.detail
+    })
+  })
+  await page.goto('/games')
+  await expect(page.locator('html')).toHaveAttribute('data-demo-event', 'demo_loaded')
+  await expect(page.locator('a[href="/time-machine/new"]')).toHaveCount(0)
+})

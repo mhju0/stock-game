@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
+import { getDemoMode } from '../auth'
 import { UserContext } from '../context/userContext'
 import {
   useDeleteSessionMutation,
@@ -410,6 +411,15 @@ function Games() {
     sessionsQuery.isFetching && !sessionsQuery.data
   )
 
+  const readOnly = getDemoMode() === 'read-only'
+  const demoReported = useRef(false)
+  useEffect(() => {
+    if (readOnly && sessions.length && !demoReported.current) {
+      demoReported.current = true
+      window.dispatchEvent(new CustomEvent('product-action', { detail: 'demo_loaded' }))
+    }
+  }, [readOnly, sessions.length])
+
   const [managingSession, setManagingSession] = useState(null)
   const [deletingSession, setDeletingSession] = useState(null)
   const [archivingSession, setArchivingSession] = useState(null)
@@ -473,22 +483,22 @@ function Games() {
             {t('games.title')}
           </h1>
           <p className="page-subtitle">
-            {t('games.selectBody')}
+            {t(readOnly ? 'auth.demoReadOnlyTitle' : 'games.selectBody')}
           </p>
         </div>
-        <Link to="/time-machine/new" className="btn btn-primary games-create-btn">
+        {!readOnly && <Link to="/time-machine/new" className="btn btn-primary games-create-btn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />
           </svg>
           <span>{t('games.create')}</span>
-        </Link>
+        </Link>}
       </div>
 
       {sessions.length === 0 && (
         <PageState
           title={t('games.emptyTitle')}
           body={t('games.emptyBody')}
-          actionLabel={t('games.create')}
+          actionLabel={readOnly ? undefined : t('games.create')}
           onAction={() => navigate('/time-machine/new')}
         />
       )}
