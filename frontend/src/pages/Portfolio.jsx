@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import TradeModal from '../components/TradeModal'
 import { getStockName } from '../utils/stockNames'
-import { formatMoney } from '../utils/formatters'
+import { formatMoney, usdToKrw } from '../utils/formatters'
 import SortSelect from '../components/SortSelect'
 import MarketFilter from '../components/MarketFilter'
 import { useAccountQuery, useHoldingsQuery } from '../query/queries'
@@ -83,7 +83,7 @@ function Portfolio() {
     const rate = account?.exchange_rate
     return holdings.reduce(
       (sum, h) => {
-        const value = h.currency === 'USD' ? h.total_value * rate : h.total_value
+        const value = h.currency === 'USD' ? usdToKrw(h.total_value, rate) : h.total_value
         return sum !== null && Number.isFinite(h.total_value) && Number.isFinite(value) ? sum + value : null
       },
       0
@@ -161,9 +161,9 @@ function Portfolio() {
             </div>
             <div className="asset-break">
               <div><div className="k">{t('dashboard.koreanStocks')}</div><div className="v">{fmtDual(krxData.value)}</div></div>
-              <div><div className="k">{t('dashboard.usStocks')}</div><div className="v">{fmtDual(usData.value === null ? null : usData.value * rate)}</div></div>
+              <div><div className="k">{t('dashboard.usStocks')}</div><div className="v">{fmtDual(usdToKrw(usData.value, rate))}</div></div>
               <div><div className="k">{t('dashboard.cashKRW')}</div><div className="v">{fmtDual(account.balance_krw)}</div></div>
-              <div><div className="k">{t('dashboard.cashUSD')}</div><div className="v">{fmtDual((account.balance_usd ?? 0) * rate)}</div></div>
+              <div><div className="k">{t('dashboard.cashUSD')}</div><div className="v">{fmtDual(usdToKrw(account.balance_usd, rate))}</div></div>
             </div>
           </section>
         )
@@ -213,7 +213,7 @@ function Portfolio() {
 
           // Calculate Portfolio Weight (Allocation %) against stock-only total
           // (never cash) so the holdings list always sums to ~100%.
-          const hValKRW = h.currency === 'USD' ? h.total_value * account?.exchange_rate : h.total_value
+          const hValKRW = h.currency === 'USD' ? usdToKrw(h.total_value, account?.exchange_rate) : h.total_value
           const allocPct = Number.isFinite(h.total_value) && totalHoldingsValueKRW > 0 ? `${((hValKRW / totalHoldingsValueKRW) * 100).toFixed(1)}%` : t('common.unavailable')
 
           return (

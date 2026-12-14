@@ -124,7 +124,7 @@ def _session_current_value_krw(
     rate: float | None,
     prices=None,
 ) -> float | None:
-    if rate is None and _needs_fx(session, holdings):
+    if rate is None and (session.cash_usd or any(h.currency == "USD" for h in holdings)):
         return None
     if prices is None:
         prices = get_prices_for_tickers([h.ticker for h in holdings])
@@ -299,7 +299,7 @@ def _serialize_sessions(db: Session, user: User, sessions: list[GameSession]) ->
             "current_value_krw": round(current_value, 2) if available else None,
             "current_return_pct": (
                 round(((current_value - starting_value) / starting_value) * 100, 2)
-                if available and starting_value else (0 if available and lifecycle_state == "active" else None)
+                if available and starting_value else (0 if available and starting_value == 0 and lifecycle_state == "active" else None)
             ),
             "duration_days": session.duration_days,
             "start_date": start_date.isoformat() if start_date else None,
@@ -343,7 +343,7 @@ def _build_session_status(db: Session, user: User, session: GameSession) -> dict
         "current_value_krw": round(current_value, 2) if current_value is not None else None,
         "current_return_pct": (
             round(((current_value - starting_value) / starting_value) * 100, 2)
-            if current_value is not None and starting_value else (0 if current_value is not None else None)
+            if current_value is not None and starting_value else (0 if current_value is not None and starting_value == 0 else None)
         ),
         "duration_days": session.duration_days,
         "days_elapsed": round(days_elapsed, 1),

@@ -342,3 +342,27 @@ def test_krw_only_session_does_not_require_fx(client, auth_headers, db_session, 
     assert listed["current_value_krw"] == status["current_value_krw"] == summary["current_value"] == 1200
     assert listed["current_return_pct"] == status["current_return_pct"] == 20
     assert not listed["valuation_uses_live_fx"]
+
+
+@pytest.mark.parametrize("starting_usd", [0, 10])
+def test_fx_outage_preserves_krw_cash_and_only_known_returns(client, auth_headers, db_session, registered_user, starting_usd):
+    session = make_session(db_session, registered_user["user_id"])
+    session.starting_balance_usd = starting_usd
+    session.cash_usd = 0
+    session.cash_krw = 2000
+    db_session.commit()
+    path = f"/game/sessions/{session.id}"
+    with patch("app.routes.portfolio.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable), \
+         patch("app.routes.analytics.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable), \
+         patch("app.routes.game.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable):
+        status = client.get(path + "/status", headers=auth_headers).json()
+        assert status["current_value_krw"] == 2000
+        assert status["current_return_pct"] == (None if starting_usd else 100)
+        for prefix in [path, ""]:
+            account = client.get(prefix + "/portfolio/account", headers=auth_headers).json()
+            performance = client.get(prefix + "/analytics/performance", headers=auth_headers).json()
+            assert account["exchange_rate"] is None
+            assert account["total_value_krw"] == performance["current_value"] == 2000
+            assert account["total_return_pct"] == performance["total_return_pct"] == (None if starting_usd else 100)
+            for route in ["by-stock", "by-sector"]:
+                assert client.get(prefix + "/analytics/" + route, headers=auth_headers).status_code == 200

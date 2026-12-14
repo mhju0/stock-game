@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import TradeModal from '../components/TradeModal'
 import { getStockName } from '../utils/stockNames'
-import { formatMoney } from '../utils/formatters'
+import { formatMoney, usdToKrw } from '../utils/formatters'
 import SortSelect from '../components/SortSelect'
 import MarketFilter from '../components/MarketFilter'
 import { UserContext } from '../context/userContext'
@@ -44,12 +44,11 @@ function Dashboard() {
     const rate = account?.exchange_rate
     let kr = 0, us = 0
     for (const h of holdingsSafe) {
-      const v = h.currency === 'USD' ? h.total_value * rate : h.total_value
-      if (!Number.isFinite(h.total_value) || !Number.isFinite(v)) return { kr: null, us: null, total: null }
-      if (h.currency === 'USD') us += v
-      else kr += v
+      const v = h.currency === 'USD' ? usdToKrw(h.total_value, rate) : h.total_value
+      if (h.currency === 'USD') us = us !== null && Number.isFinite(v) ? us + v : null
+      else kr = kr !== null && Number.isFinite(v) ? kr + v : null
     }
-    return { kr, us, total: kr + us }
+    return { kr, us, total: kr === null || us === null ? null : kr + us }
   }, [holdingsSafe, account?.exchange_rate])
 
   const fetchData = () => {
@@ -181,7 +180,7 @@ function Dashboard() {
           <div><div className="k">{t('dashboard.koreanStocks')}</div><div className="v">{fmtDual(stockValues.kr)}</div></div>
           <div><div className="k">{t('dashboard.usStocks')}</div><div className="v">{fmtDual(stockValues.us)}</div></div>
           <div><div className="k">{t('dashboard.cashKRW')}</div><div className="v">{fmtDual(account.balance_krw)}</div></div>
-          <div><div className="k">{t('dashboard.cashUSD')}</div><div className="v">{fmtDual((account.balance_usd ?? 0) * rate)}</div></div>
+          <div><div className="k">{t('dashboard.cashUSD')}</div><div className="v">{fmtDual(usdToKrw(account.balance_usd, rate))}</div></div>
         </div>
       </section>
 
@@ -258,7 +257,7 @@ function Dashboard() {
             const name = getStockName(h.ticker, h.name, i18n.language)
             
             // Calculate Portfolio Weight (Allocation %)
-            const hValKRW = h.currency === 'USD' ? h.total_value * account?.exchange_rate : h.total_value
+            const hValKRW = h.currency === 'USD' ? usdToKrw(h.total_value, account?.exchange_rate) : h.total_value
             const allocPct = Number.isFinite(h.total_value) && stockValues.total > 0 ? `${((hValKRW / stockValues.total) * 100).toFixed(1)}%` : t('common.unavailable')
 
             return (

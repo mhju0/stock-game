@@ -1091,3 +1091,21 @@ for (const [lang, theme, missing] of [['ko', 'dark', '확인 불가'], ['en', 'l
     }
   })
 }
+
+test('missing FX never turns USD holdings or cash into zero won', async ({ page }) => {
+  await seedAuthenticatedUser(page)
+  await installApiFixture(page)
+  await page.route('**/game/sessions/101/portfolio/account', route => route.fulfill({
+    json: { ...account, exchange_rate: null, valuation_available: false, total_value_krw: null,
+      daily_change_krw: null, daily_change_pct: null },
+  }))
+  await page.route('**/game/sessions/101/portfolio/holdings', route => route.fulfill({ json: [appleHolding] }))
+  for (const screen of ['dashboard', 'portfolio']) {
+    await page.goto('/games/101/' + screen)
+    const amounts = page.locator('.asset-break .v')
+    await expect(amounts.nth(0)).toHaveText('₩0')
+    await expect(amounts.nth(1)).toHaveText('Unavailable')
+    await expect(amounts.nth(2)).toHaveText('₩5,000,000')
+    await expect(amounts.nth(3)).toHaveText('Unavailable')
+  }
+})

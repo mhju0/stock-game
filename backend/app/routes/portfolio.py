@@ -7,6 +7,7 @@ from app.auth import get_current_user
 from app.database import get_db
 from app.models import Holding, PortfolioSnapshot, Transaction, User
 from app.services.exchange_service import get_exchange_rate
+from app.services.market_data_provider import ExchangeRateUnavailable
 from app.services.game_session_service import get_owned_session
 from app.services.portfolio_compatibility import (
     ensure_session_cash_for_read,
@@ -100,19 +101,26 @@ def _format_snapshots(snapshots: list[PortfolioSnapshot]) -> list[dict]:
     ]
 
 
+def _display_rate() -> float | None:
+    try:
+        return get_exchange_rate()
+    except ExchangeRateUnavailable:
+        return None
+
+
 def _build_account_response(
     *,
     cash_krw: float,
     cash_usd: float,
     holdings: list[Holding],
     snapshots: list[PortfolioSnapshot],
-    starting_value: float,
-    rate: float,
+    starting_value: float | None,
+    rate: float | None,
     starting_date: datetime | None = None,
 ) -> dict:
     prices = get_prices_for_tickers([h.ticker for h in holdings])
 
-    available = valuation_available(holdings, rate, prices)
+    available = (not cash_usd or rate is not None) and valuation_available(holdings, rate, prices)
     holdings_value_krw = 0.0
     holdings_value_usd = 0.0
     for h in holdings:
@@ -124,9 +132,11 @@ def _build_account_response(
         else:
             holdings_value_usd += price * h.quantity
 
-    total_krw = cash_krw + (cash_usd * rate) + holdings_value_krw + (
-        holdings_value_usd * rate
-    )
+    holdings_value_total_krw = holdings_value_krw
+    total_krw = cash_krw + holdings_value_krw
+    if rate is not None:
+        holdings_value_total_krw += holdings_value_usd * rate
+        total_krw += (cash_usd + holdings_value_usd) * rate
 
     def get_value_at(days_ago):
         if not snapshots:
@@ -170,8 +180,6 @@ def _build_account_response(
                 break
     daily_prev = prev_snapshot.total_value_krw if prev_snapshot else starting_value
 
-    holdings_value_total_krw = holdings_value_krw + (holdings_value_usd * rate)
-
     response = {
         "balance_krw": cash_krw,
         "balance_usd": cash_usd,
@@ -184,13 +192,13 @@ def _build_account_response(
         "total_return_pct": (
             round(((total_krw - starting_value) / starting_value) * 100, 2)
             if starting_value
-            else 0
+            else (0 if starting_value == 0 else None)
         ),
         "daily_change_basis": "previous_snapshot" if prev_snapshot else "starting_value",
         "daily_change_reference_date": (prev_snapshot.created_at.isoformat() if prev_snapshot else starting_date.isoformat() if starting_date else None),
-        "daily_change_krw": round(total_krw - daily_prev, 2),
+        "daily_change_krw": calc_change_amount(daily_prev),
         "daily_change_pct": (
-            round(((total_krw - daily_prev) / daily_prev) * 100, 2) if daily_prev else 0
+            round(((total_krw - daily_prev) / daily_prev) * 100, 2) if daily_prev else (0 if daily_prev == 0 else None)
         ),
         "change_1w": calc_change(week_val),
         "change_1w_krw": calc_change_amount(week_val),
@@ -201,9 +209,9 @@ def _build_account_response(
         "change_all": (
             round(((total_krw - starting_value) / starting_value) * 100, 2)
             if starting_value
-            else 0
+            else (0 if starting_value == 0 else None)
         ),
-        "change_all_krw": round(total_krw - starting_value, 2),
+        "change_all_krw": calc_change_amount(starting_value),
     }
     response.update(valuation_fields(available))
     if not available:
@@ -223,7 +231,7 @@ def get_session_account(
 ):
     session = get_owned_session(db, current_user, session_id)
     ensure_session_cash_for_read(db, session, current_user)
-    rate = get_exchange_rate()
+    rate = _display_rate()
     holdings = holdings_query(db, current_user.id, session.id).all()
     snapshots = snapshots_query(db, current_user.id, session.id).order_by(
         PortfolioSnapshot.created_at.asc()
@@ -258,7 +266,7 @@ def get_account(
         .order_by(PortfolioSnapshot.created_at.asc())
         .all()
     )
-    rate = get_exchange_rate()
+    rate = _display_rate()
 
     if session and game_session_id == session.id:
         cash_krw = session.cash_krw or 0.0
