@@ -368,3 +368,24 @@ def test_fx_outage_preserves_krw_cash_and_only_known_returns(client, auth_header
             assert account["total_return_pct"] == performance["total_return_pct"] == (None if starting_usd else 100)
             for route in ["by-stock", "by-sector"]:
                 assert client.get(prefix + "/analytics/" + route, headers=auth_headers).status_code == 200
+
+
+def test_fx_outage_keeps_native_holdings_and_summary_counts(client, auth_headers, db_session, registered_user):
+    session = make_session(db_session, registered_user["user_id"])
+    for ticker, currency, quantity in [("AAPL", "USD", 3), ("005930.KS", "KRW", 2)]:
+        db_session.add(Holding(user_id=session.user_id, game_session_id=session.id, ticker=ticker,
+                               market="US" if currency == "USD" else "KR", currency=currency,
+                               quantity=quantity, avg_price=90))
+    db_session.commit()
+    path = f"/game/sessions/{session.id}"
+    with patch("app.routes.portfolio.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable), \
+         patch("app.routes.game.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable):
+        summary = client.get(path + "/summary", headers=auth_headers).json()
+        assert summary["current_holdings_count"] == 2
+        for field in ("starting_balance", "current_value", "total_return", "peak_value", "trough_value", "sectors"):
+            assert summary[field] is None
+        for prefix in [path, ""]:
+            account = client.get(prefix + "/portfolio/account", headers=auth_headers).json()
+            assert account["holdings_value_krw"] == 200
+            assert account["holdings_value_usd"] == 300
+            assert account["total_value_krw"] is None

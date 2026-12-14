@@ -85,7 +85,7 @@ function Game() {
     ? Math.round(Math.min(100, Math.max(0, ((status.days_elapsed || 0) / status.duration_days) * 100)))
     : 0
 
-  const formatKRW = (v) => formatMoney(v, 'KRW')
+  const formatKRW = (v) => Number.isFinite(v) ? formatMoney(v, 'KRW') : t('common.unavailable')
   const isKo = i18n.language === 'ko'
   const locale = isKo ? 'ko-KR' : 'en-US'
   const openReplaySetup = (completedResult) => {

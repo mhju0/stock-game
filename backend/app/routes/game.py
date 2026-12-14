@@ -358,15 +358,15 @@ def _build_session_summary(db: Session, user: User, session: GameSession) -> dic
     ensure_session_cash_for_read(db, session, user)
     user_id = user.id
     holdings = _session_holdings(db, user_id, session.id)
-    rate = get_exchange_rate() if _needs_fx(session, holdings) else None
+    rate = _optional_exchange_rate() if _needs_fx(session, holdings) else None
     tickers = [h.ticker for h in holdings]
     prices = get_prices_for_tickers(tickers)
     infos = get_infos_for_tickers(tickers)
     available = valuation_available(holdings, rate, prices)
-    current_value = compute_session_total_value_krw(session, holdings, rate, prices) if available else None
+    current_value = _session_current_value_krw(session, holdings, rate, prices)
     starting_value = session_starting_value_krw(session, rate)
-    total_return = current_value - starting_value if available else None
-    total_return_pct = ((total_return / starting_value) * 100 if starting_value else 0) if available else None
+    total_return = current_value - starting_value if current_value is not None and starting_value is not None else None
+    total_return_pct = ((total_return / starting_value) * 100 if starting_value else 0) if total_return is not None else None
 
     all_transactions = _session_transactions(db, user_id, session.id)
     buys = [t for t in all_transactions if t.transaction_type == "BUY"]
@@ -386,7 +386,7 @@ def _build_session_summary(db: Session, user: User, session: GameSession) -> dic
     )
 
     sectors = {}
-    for h in holdings:
+    for h in (holdings if available else []):
         price = prices.get(h.ticker)
         if price is None:
             continue
@@ -418,7 +418,7 @@ def _build_session_summary(db: Session, user: User, session: GameSession) -> dic
         "session_id": session.id,
         "title": session.title,
         "status": lifecycle_state,
-        "starting_balance": session.starting_balance_krw,
+        "starting_balance": starting_value,
         "starting_balance_krw": session.starting_balance_krw,
         "starting_balance_usd": session.starting_balance_usd or 0.0,
         **valuation_fields(current_value is not None),
@@ -440,8 +440,8 @@ def _build_session_summary(db: Session, user: User, session: GameSession) -> dic
         "most_traded": most_traded,
         "current_holdings_count": len(holdings),
         "sectors": sectors if available else None,
-        "peak_value": round(peak_value, 2),
-        "trough_value": round(trough_value, 2),
+        "peak_value": round(peak_value, 2) if peak_value is not None else None,
+        "trough_value": round(trough_value, 2) if trough_value is not None else None,
         "cash_krw": session.cash_krw or 0.0,
         "cash_usd": session.cash_usd or 0.0,
     }

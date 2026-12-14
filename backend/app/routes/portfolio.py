@@ -1,3 +1,4 @@
+import math
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends
@@ -121,11 +122,13 @@ def _build_account_response(
     prices = get_prices_for_tickers([h.ticker for h in holdings])
 
     available = (not cash_usd or rate is not None) and valuation_available(holdings, rate, prices)
+    missing_prices = set()
     holdings_value_krw = 0.0
     holdings_value_usd = 0.0
     for h in holdings:
         price = prices.get(h.ticker)
-        if price is None:
+        if price is None or not math.isfinite(price) or price <= 0:
+            missing_prices.add(h.currency)
             continue
         if h.currency == "KRW":
             holdings_value_krw += price * h.quantity
@@ -219,6 +222,10 @@ def _build_account_response(
             if key not in {"balance_krw", "balance_usd", "exchange_rate", "starting_value",
                             "valuation_available", "valuation_unavailable_reason", "daily_change_basis", "daily_change_reference_date"}:
                 response[key] = None
+        # Native subtotals do not depend on FX or quotes in the other currency.
+        for currency, subtotal in (("KRW", holdings_value_krw), ("USD", holdings_value_usd)):
+            if currency not in missing_prices and math.isfinite(subtotal):
+                response[f"holdings_value_{currency.lower()}"] = round(subtotal, 2)
     return response
 
 
