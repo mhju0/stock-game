@@ -44,11 +44,12 @@ function Dashboard() {
     const rate = account?.exchange_rate
     let kr = 0, us = 0
     for (const h of holdingsSafe) {
-      const v = h.currency === 'USD' ? usdToKrw(h.total_value, rate) : h.total_value
+      const v = h.total_value
       if (h.currency === 'USD') us = us !== null && Number.isFinite(v) ? us + v : null
       else kr = kr !== null && Number.isFinite(v) ? kr + v : null
     }
-    return { kr, us, total: kr === null || us === null ? null : kr + us }
+    const usKRW = usdToKrw(us, rate)
+    return { kr, us, total: kr === null || usKRW === null ? null : kr + usKRW }
   }, [holdingsSafe, account?.exchange_rate])
 
   const fetchData = () => {
@@ -136,6 +137,9 @@ function Dashboard() {
     : displayCurrency === 'KRW'
     ? formatMoney(krw, 'KRW')
     : formatMoney(krw / rate, 'USD')
+  const fmtUSD = value => displayCurrency === 'USD' && Number.isFinite(value)
+    ? formatMoney(value, 'USD')
+    : fmtDual(usdToKrw(value, rate))
   const dayUp = account.daily_change_pct >= 0
 
   return (
@@ -178,9 +182,9 @@ function Dashboard() {
         </div>
         <div className="asset-break">
           <div><div className="k">{t('dashboard.koreanStocks')}</div><div className="v">{fmtDual(stockValues.kr)}</div></div>
-          <div><div className="k">{t('dashboard.usStocks')}</div><div className="v">{fmtDual(stockValues.us)}</div></div>
+          <div><div className="k">{t('dashboard.usStocks')}</div><div className="v">{fmtUSD(stockValues.us)}</div></div>
           <div><div className="k">{t('dashboard.cashKRW')}</div><div className="v">{fmtDual(account.balance_krw)}</div></div>
-          <div><div className="k">{t('dashboard.cashUSD')}</div><div className="v">{fmtDual(usdToKrw(account.balance_usd, rate))}</div></div>
+          <div><div className="k">{t('dashboard.cashUSD')}</div><div className="v">{fmtUSD(account.balance_usd)}</div></div>
         </div>
       </section>
 

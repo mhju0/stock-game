@@ -356,6 +356,8 @@ def test_fx_outage_preserves_krw_cash_and_only_known_returns(client, auth_header
          patch("app.routes.analytics.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable), \
          patch("app.routes.game.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable):
         status = client.get(path + "/status", headers=auth_headers).json()
+        listed = client.get(path, headers=auth_headers).json()["session"]
+        assert not listed["valuation_uses_live_fx"]
         assert status["current_value_krw"] == 2000
         assert status["current_return_pct"] == (None if starting_usd else 100)
         for prefix in [path, ""]:

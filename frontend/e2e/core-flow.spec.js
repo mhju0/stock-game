@@ -1107,5 +1107,23 @@ test('missing FX never turns USD holdings or cash into zero won', async ({ page 
     await expect(amounts.nth(1)).toHaveText('Unavailable')
     await expect(amounts.nth(2)).toHaveText('₩5,000,000')
     await expect(amounts.nth(3)).toHaveText('Unavailable')
+    await page.getByRole('button', { name: '$', exact: true }).click()
+    await expect(amounts.nth(1)).toHaveText('$185.00')
+    await expect(amounts.nth(3)).toHaveText('$3,888.89')
   }
+})
+
+test('missing starting FX suppresses the return chart until retry succeeds', async ({ page }) => {
+  await seedAuthenticatedUser(page)
+  await installApiFixture(page)
+  await page.route('**/game/sessions/101/analytics/performance', route => route.fulfill({
+    json: { starting_value: null, valuation_available: false, snapshots: [
+      { date: '2026-08-01', value: 100 }, { date: '2026-08-30', value: 120 },
+    ] },
+  }), { times: 1 })
+  await page.goto('/games/101')
+  await expect(page.getByText(/Some market prices are unavailable/)).toBeVisible()
+  await expect(page.locator('.chart-visual')).toHaveCount(0)
+  await page.getByRole('button', { name: /retry|try again/i }).click()
+  await expect(page.locator('.chart-visual').first()).toBeVisible()
 })

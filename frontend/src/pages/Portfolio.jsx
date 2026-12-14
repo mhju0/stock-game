@@ -139,6 +139,9 @@ function Portfolio() {
           : displayCurrency === 'KRW'
           ? formatMoney(valueKRW, 'KRW')
           : formatMoney(valueKRW / rate, 'USD')
+        const fmtUSD = value => displayCurrency === 'USD' && Number.isFinite(value)
+          ? formatMoney(value, 'USD')
+          : fmtDual(usdToKrw(value, rate))
         const dayUp = account.daily_change_pct >= 0
 
         return (
@@ -161,9 +164,9 @@ function Portfolio() {
             </div>
             <div className="asset-break">
               <div><div className="k">{t('dashboard.koreanStocks')}</div><div className="v">{fmtDual(krxData.value)}</div></div>
-              <div><div className="k">{t('dashboard.usStocks')}</div><div className="v">{fmtDual(usdToKrw(usData.value, rate))}</div></div>
+              <div><div className="k">{t('dashboard.usStocks')}</div><div className="v">{fmtUSD(usData.value)}</div></div>
               <div><div className="k">{t('dashboard.cashKRW')}</div><div className="v">{fmtDual(account.balance_krw)}</div></div>
-              <div><div className="k">{t('dashboard.cashUSD')}</div><div className="v">{fmtDual(usdToKrw(account.balance_usd, rate))}</div></div>
+              <div><div className="k">{t('dashboard.cashUSD')}</div><div className="v">{fmtUSD(account.balance_usd)}</div></div>
             </div>
           </section>
         )

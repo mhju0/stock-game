@@ -271,7 +271,7 @@ def _serialize_sessions(db: Session, user: User, sessions: list[GameSession]) ->
         lifecycle_state = resolve_session_lifecycle_state(session)
         value_source = "live_market_prices" if available else None
         value_as_of = None
-        uses_live_fx = available and _needs_fx(session, holdings)
+        uses_live_fx = available and rate is not None and _needs_fx(session, holdings)
         if lifecycle_state != "active":
             starting_value, current_value, _, value_source = _saved_session_values(
                 session, first_snapshots.get(session.id), last_snapshot,
