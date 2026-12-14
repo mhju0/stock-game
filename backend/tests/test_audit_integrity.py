@@ -43,7 +43,8 @@ def test_nonfinite_provider_price_and_rate(value):
     market_data_provider._exchange_rate_cache.update(value=None, timestamp=0)
     with patch.object(market_data_provider, 'yf', fake):
         assert market_data_provider.get_stock_price('AUDIT') is None
-        assert market_data_provider.get_exchange_rate() == 1350.0
+        with pytest.raises(market_data_provider.ExchangeRateUnavailable):
+            market_data_provider.get_exchange_rate()
 
 def test_missing_price_cannot_be_valued_or_snapshotted(db_session, registered_user):
     session = make_session(db_session, registered_user['user_id'])
@@ -176,7 +177,8 @@ def test_missing_quote_preserves_saved_result_and_marks_list(client, auth_header
     db_session.add(Holding(user_id=session.user_id, game_session_id=session.id, ticker='AAPL', market='US', currency='USD', quantity=1, avg_price=100))
     db_session.add(PortfolioSnapshot(user_id=session.user_id, game_session_id=session.id, total_value_krw=123456, total_holdings_value_krw=110000, cash_krw=456, cash_usd=10, exchange_rate=1300))
     db_session.commit()
-    with patch('app.services.valuation_service.get_stock_price', return_value=None):
+    with patch('app.services.valuation_service.get_stock_price', return_value=None), \
+         patch('app.routes.game.get_exchange_rate', side_effect=AssertionError("saved results need no FX")):
         listed = client.get('/game/sessions?include_all=true', headers=auth_headers).json()['sessions'][0]
         result = client.get(f'/game/sessions/{session.id}/result', headers=auth_headers).json()
         holdings = client.get(f'/game/sessions/{session.id}/portfolio/holdings', headers=auth_headers).json()
@@ -272,3 +274,38 @@ def test_ended_list_matches_result_latest_saved_observation(client, auth_headers
     assert listed['current_return_pct'] == result['total_return_pct'] == 50
     assert listed['valuation_as_of'] == result['ending_value_as_of']
     assert listed['valuation_uses_live_fx'] is False
+
+
+@pytest.mark.parametrize("path", ["/trade/exchange", "/game/sessions/{id}/trade/exchange"])
+def test_fx_outage_preserves_cash_and_history(client, auth_headers, db_session, registered_user, monkeypatch, path):
+    from app.models import Transaction
+    monkeypatch.setattr("app.services.trading_service.get_exchange_rate", market_data_provider.get_exchange_rate)
+
+    session = make_session(db_session, registered_user["user_id"])
+    user = db_session.get(User, session.user_id)
+    balances = user.balance_krw, user.balance_usd
+    expired = {"value": 1390.0, "timestamp": 0}
+    monkeypatch.setattr("app.services.exchange_service.cached_rate", expired)
+    monkeypatch.setattr(market_data_provider, "_exchange_rate_cache", expired)
+    monkeypatch.setattr(market_data_provider, "yf", None)
+    assert client.get("/exchange-rate", headers=auth_headers).status_code == 503
+    response = client.post(path.format(id=session.id), headers=auth_headers, json={
+        "from_currency": "USD", "to_currency": "KRW", "amount": 1,
+    })
+    assert response.status_code == 503
+    db_session.expire_all()
+    assert (session.cash_krw, session.cash_usd) == (1000, 10)
+    assert (user.balance_krw, user.balance_usd) == balances
+    assert db_session.query(Transaction).count() == 0
+    assert db_session.query(PortfolioSnapshot).count() == 0
+
+
+def test_fx_outage_keeps_new_session_readable(client, auth_headers, db_session):
+    with patch("app.routes.game.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable):
+        response = client.post("/game/sessions", headers=auth_headers, json={"starting_balance_usd": 10})
+        assert response.status_code == 200
+        session = response.json()["session"]
+        assert session["valuation_available"] is False
+        assert session["current_value_krw"] is None
+        assert session["current_return_pct"] is None
+        assert db_session.query(GameSession).one().id == session["id"]

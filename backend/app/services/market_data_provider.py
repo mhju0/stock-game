@@ -31,7 +31,7 @@ PRICE_CACHE_TTL = 300
 METADATA_CACHE_TTL = 600
 EXCHANGE_RATE_CACHE_TTL = 3600
 MARKET_CACHE_TTL = 12 * 3600
-DEFAULT_EXCHANGE_RATE = 1350.0
+
 
 # A lookup that resolves to nothing is remembered too, so repeated requests for
 # an unresolvable symbol cost one upstream call rather than one each. Kept short
@@ -95,7 +95,7 @@ def search_equities(query: str) -> list[dict]:
 
 
 def get_stock_price(ticker: str) -> float | None:
-    """Return a cached latest close, preserving the existing stale fallback."""
+    """Only a fresh latest close may be used for trading and valuation."""
     now = time.time()
     cached = _price_cache.get(ticker)
     if cached and _is_fresh(cached, now, PRICE_CACHE_TTL):
@@ -106,16 +106,11 @@ def get_stock_price(ticker: str) -> float | None:
         data = stock.history(period="1d")
         if data.empty:
             return _store(_price_cache, ticker, None, now)
-        closes = data["Close"].dropna()
-        if closes.empty:
-            return _store(_price_cache, ticker, None, now)
-        price = round(float(closes.iloc[-1]), 2)
+        price = round(float(data["Close"].iloc[-1]), 2)
         if not math.isfinite(price) or price <= 0:
             return _store(_price_cache, ticker, None, now)
         return _store(_price_cache, ticker, price, now)
     except Exception:
-        if cached:
-            return cached["value"]
         return _store(_price_cache, ticker, None, now)
 
 
@@ -179,27 +174,27 @@ def get_stock_history(ticker: str, period: str = "1mo") -> list[dict]:
         return []
 
 
+class ExchangeRateUnavailable(RuntimeError):
+    """No usable USD/KRW quote within the cache lifetime."""
+
+
 def get_exchange_rate() -> float:
-    """Return cached USD/KRW, falling back to the last value or 1350."""
     now = time.time()
-    cached_value = _exchange_rate_cache["value"]
-    if cached_value and now - _exchange_rate_cache["timestamp"] < EXCHANGE_RATE_CACHE_TTL:
-        return cached_value
+    cached = _exchange_rate_cache.copy()
+    value = cached["value"]
+    if (value is not None and math.isfinite(value) and value > 0
+            and 0 <= now - cached["timestamp"] < EXCHANGE_RATE_CACHE_TTL):
+        return value
 
     try:
         data = yf.Ticker("KRW=X").history(period="1d")
-        if data.empty:
-            return cached_value or DEFAULT_EXCHANGE_RATE
-        closes = data["Close"].dropna()
-        if closes.empty:
-            return cached_value or DEFAULT_EXCHANGE_RATE
-        rate = round(float(closes.iloc[-1]), 2)
-        if not math.isfinite(rate) or rate <= 0:
-            return cached_value or DEFAULT_EXCHANGE_RATE
-        _exchange_rate_cache.update({"value": rate, "timestamp": now})
-        return rate
-    except Exception:
-        return cached_value or DEFAULT_EXCHANGE_RATE
+        rate = round(float(data["Close"].iloc[-1]), 2)
+    except Exception as exc:
+        raise ExchangeRateUnavailable() from exc
+    if not math.isfinite(rate) or rate <= 0:
+        raise ExchangeRateUnavailable()
+    _exchange_rate_cache.update({"value": rate, "timestamp": now})
+    return rate
 
 
 def _close_pair(closes, previous_through: date | None) -> tuple[float, float] | None:

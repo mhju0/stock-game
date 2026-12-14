@@ -11,6 +11,7 @@ from app.models import GameSession, Holding, PortfolioSnapshot, Transaction, Use
 from app.schemas import GameSessionCreateRequest, GameSessionUpdateRequest, NewGameRequest
 from app.services.benchmark_service import get_benchmark_data
 from app.services.exchange_service import get_exchange_rate
+from app.services.market_data_provider import ExchangeRateUnavailable
 from app.services.game_session_service import (
     ensure_session_cash_initialized,
     get_active_sessions,
@@ -88,15 +89,19 @@ def _session_snapshots(
 
 
 def _saved_session_values(session, first_snapshot, last_snapshot, has_activity, rate):
-    starting_value = (first_snapshot.total_value_krw if first_snapshot
-                      else session_starting_value_krw(session, rate))
+    if first_snapshot:
+        starting_value = first_snapshot.total_value_krw
+    elif not session.starting_balance_usd:
+        starting_value = session.starting_balance_krw
+    else:
+        starting_value = session_starting_value_krw(session, rate) if rate is not None else None
     starting_source = "first_snapshot" if first_snapshot else "session_starting_balance"
     if last_snapshot:
         return starting_value, last_snapshot.total_value_krw, starting_source, "last_snapshot"
     if session.final_value_krw is not None:
         return starting_value, session.final_value_krw, starting_source, "session_final_value"
-    if not has_activity:
-        ending_value = (session.cash_krw or 0.0) + ((session.cash_usd or 0.0) * rate)
+    if not has_activity and (not session.cash_usd or rate is not None):
+        ending_value = (session.cash_krw or 0.0) + (session.cash_usd * rate if session.cash_usd else 0.0)
         return starting_value, ending_value, starting_source, "cash_only_session_balance"
     return starting_value, None, starting_source, None
 
@@ -222,7 +227,15 @@ def _serialize_sessions(db: Session, user: User, sessions: list[GameSession]) ->
         transaction_sessions = {row[0] for row in db.query(Transaction.game_session_id).filter(
             Transaction.user_id == user_id, Transaction.game_session_id.in_(cash_only_candidates),
         ).distinct().all()}
-    rate = get_exchange_rate()
+    needs_live_rate = any(
+        resolve_session_lifecycle_state(s) == "active" or s.id not in first_snapshots
+        for s in sessions
+    )
+    try:
+        rate = get_exchange_rate() if needs_live_rate else None
+    except ExchangeRateUnavailable:
+        # Creation and edits have already committed. Keep the saved games readable.
+        rate = None
     prices = get_prices_for_tickers([
         holding.ticker for session in sessions
         if resolve_session_lifecycle_state(session) == "active"
@@ -230,11 +243,11 @@ def _serialize_sessions(db: Session, user: User, sessions: list[GameSession]) ->
     ])
     serialized = []
     for session in sessions:
-        available = valuation_available(holdings_by_session[session.id], rate, prices)
+        available = rate is not None and valuation_available(holdings_by_session[session.id], rate, prices)
         current_value = (compute_session_total_value_krw(
             session, holdings_by_session[session.id], rate, prices,
         ) if available else None)
-        starting_value = session_starting_value_krw(session, rate)
+        starting_value = session_starting_value_krw(session, rate) if available else None
         last_snapshot = last_snapshots.get(session.id)
         latest_snapshot_at = last_snapshot.created_at if last_snapshot else None
         start_date = _as_aware_utc(session.start_date)
@@ -436,11 +449,14 @@ def _build_session_result(db: Session, user: User, session: GameSession) -> dict
 
     first_snapshot = snapshots[0] if snapshots else None
     last_snapshot = snapshots[-1] if snapshots else None
-    fallback_rate = get_exchange_rate()
-    start_rate = first_snapshot.exchange_rate if first_snapshot else fallback_rate
+    has_activity = bool(holdings or transactions)
+    needs_cash_fx = session.final_value_krw is None and not has_activity and session.cash_usd
+    start_rate = None
+    if not first_snapshot and (session.starting_balance_usd or needs_cash_fx):
+        start_rate = get_exchange_rate()
 
     starting_value, ending_value, starting_source, ending_source = _saved_session_values(
-        session, first_snapshot, last_snapshot, bool(holdings or transactions), start_rate,
+        session, first_snapshot, last_snapshot, has_activity, start_rate,
     )
 
     total_return = None

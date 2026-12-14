@@ -29,7 +29,6 @@ from sqlalchemy.orm import Session
 from app.models import User, Holding, Transaction, GameSession, PortfolioSnapshot, Watchlist
 from app.auth import DEMO_USERNAME, hash_password
 from app.services.game_session_service import get_current_session
-from app.services.market_data_provider import DEFAULT_EXCHANGE_RATE
 from app.services.stock_service import (
     KR_STOCK_NAMES_EN,
     US_STOCK_NAMES_EN,
@@ -293,11 +292,14 @@ def demo_tickers() -> list[str]:
     return sorted(tickers)
 
 
+STATIC_DEMO_RATE = 1350.0
+
+
 def static_anchor() -> MarketAnchor:
     return MarketAnchor(
         quotes={t: Quote(p, p) for t, p in STATIC_ANCHOR_PRICES.items()},
-        exchange_rate=DEFAULT_EXCHANGE_RATE,
-        previous_exchange_rate=DEFAULT_EXCHANGE_RATE,
+        exchange_rate=STATIC_DEMO_RATE,
+        previous_exchange_rate=STATIC_DEMO_RATE,
         live=False,
     )
 

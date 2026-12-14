@@ -489,8 +489,8 @@ def test_live_equity_quotes_survive_slow_fx_and_equity_quotes(monkeypatch):
     assert anchor.live
     assert anchor.quotes["NVDA"] == Quote(200.0, 190.0)
     assert anchor.quotes["AAPL"] == static_anchor().quotes["AAPL"]
-    assert anchor.exchange_rate == market_data_provider.DEFAULT_EXCHANGE_RATE
-    assert anchor.previous_exchange_rate == market_data_provider.DEFAULT_EXCHANGE_RATE
+    assert anchor.exchange_rate == 1350.0
+    assert anchor.previous_exchange_rate == 1350.0
 
 
 def test_slow_fx_leaves_four_equity_workers_available(monkeypatch):
