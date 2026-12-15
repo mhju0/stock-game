@@ -1,3 +1,4 @@
+import LoadingStatus, { LoadingLabel } from '../components/LoadingStatus'
 import { apiFetch } from '../api'
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -136,7 +137,7 @@ function Market() {
       </div>
 
       {loading && !ranking ? (
-        <div className="empty-state">{t("common.loading")}</div>
+        <div className="empty-state"><LoadingStatus centered /></div>
       ) : error && !ranking ? (
         <div className="card" style={{ textAlign: 'center', padding: 40 }}>
           <p style={{ color: 'var(--danger)', marginBottom: 12 }}>{t('common.loadError')}</p>
@@ -155,7 +156,7 @@ function Market() {
             })}</p>
             {ranking.is_reference && (
               <button type="button" className="btn" disabled={loading} onClick={() => setAttempt(attempt + 1)}>
-                {t(loading ? 'common.loading' : 'common.retry')}
+                {loading ? <LoadingLabel /> : t('common.retry')}
               </button>
             )}
           </div>

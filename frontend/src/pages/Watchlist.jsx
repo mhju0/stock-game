@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/LoadingStatus'
 import { useState, useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
@@ -149,7 +150,7 @@ function Watchlist() {
     </div>
   )
 
-  if (loading) return <p>{t("common.loading")}</p>;
+  if (loading) return <LoadingStatus />;
 
   if (isError) {
     return (

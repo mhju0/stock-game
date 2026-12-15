@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/LoadingStatus'
 import { apiPost } from '../api'
 import { useState, useEffect, useContext, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -123,7 +124,7 @@ function Dashboard() {
   }, [holdingsSafe, filterMarket, sortBy, account?.exchange_rate, i18n.language])
 
   if (error) return <div className="card" style={{ color: 'var(--danger)', textAlign: 'center' }}>{error}</div>
-  if (accountLoading || holdingsLoading) return <p>{t('common.loading')}</p>
+  if (accountLoading || holdingsLoading) return <LoadingStatus />
   if (accountError || holdingsError || !account || !Array.isArray(holdings)) return (
     <div className="card" style={{ textAlign: 'center', padding: 40 }}>
       <p style={{ color: 'var(--danger)', marginBottom: 12 }}>{t('common.loadError')}</p>

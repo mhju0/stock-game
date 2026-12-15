@@ -336,6 +336,7 @@
     "progressComplete": "{{percent}}% complete"
   },
   "games": {
+    "firstLoadHint": "The first load can take a little longer. Thanks for waiting!",
     "title": "My Games",
     "activeTitle": "Active Games",
     "pastTitle": "Past Games",

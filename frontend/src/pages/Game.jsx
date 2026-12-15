@@ -1,3 +1,5 @@
+import LoadingStatus from '../components/LoadingStatus'
+import GameLoading from '../components/GameLoading'
 import { apiFetch } from '../api'
 import { useContext, useState, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -100,7 +102,7 @@ function Game() {
     })
   }
 
-  if (screen === 'loading') return <p>{t('common.loading')}</p>
+  if (screen === 'loading') return <GameLoading />
   if (screen === 'status-error') return (
     <div className="card" style={{ textAlign: 'center', padding: 40 }}>
       <p style={{ color: 'var(--danger)', marginBottom: 12 }}>
@@ -510,7 +512,7 @@ function Game() {
 
         {performanceLoading ? (
           <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text-secondary)' }}>
-            {t('common.loading')}
+            <LoadingStatus centered />
           </div>
         ) : performanceError || missingBaseline ? (
           <div style={{ padding: '24px 0', textAlign: 'center' }}>

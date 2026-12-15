@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/LoadingStatus'
 import { useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
@@ -204,7 +205,7 @@ function Analytics() {
 
   if (analyticsQueries.some((query) => (
     query.isLoading || (query.isFetching && query.data === undefined)
-  ))) return <p>{t('common.loading')}</p>
+  ))) return <LoadingStatus />
   if (
     analyticsError ||
     !performance ||

@@ -43,6 +43,27 @@ async function delayOpeningWindows(page, response) {
   return releaseWindows
 }
 
+test('the opening bar stays visible at large text until the game data arrives', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  const release = await delayOpeningWindows(page)
+  try {
+    await page.goto('/')
+    await page.addStyleTag({ content: 'html{font-size:200% !important}' })
+    const status = page.getByRole('status').filter({ hasText: 'The first load' })
+    const track = status.locator('.loading-track')
+    await expect(track).toBeInViewport({ ratio: 1 })
+    await expect(track.locator('span')).toHaveCSS('animation-iteration-count', 'infinite')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(track.locator('span')).toHaveCSS('animation-name', 'none')
+    await expect(status).toContainText('Loading game information')
+    release()
+    await expect(page.locator('.tm-start-grid')).toBeVisible()
+    await expect(status).toHaveCount(0)
+  } finally {
+    release()
+  }
+})
+
 for (const width of [390, 1440]) {
   test(`keeps account and saves tap targets still while periods arrive at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
@@ -131,6 +152,7 @@ test('keeps the opening links visible when the period lookup is empty or fails',
       } else {
         await expect(page.getByRole('heading', { name: 'No playable periods yet' })).toBeVisible()
       }
+      await expect(page.locator('.game-loading')).toHaveCount(0)
       await expect(link).toBeFocused()
       await expect(link).toBeInViewport({ ratio: 1 })
     } finally {

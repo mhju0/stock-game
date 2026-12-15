@@ -1,3 +1,4 @@
+import GameLoading from '../components/GameLoading'
 import StockBrand from '../components/StockBrand'
 import { dateLabel, useLanguage } from './labels'
 import { useEffect, useRef, useState } from 'react'
@@ -131,7 +132,8 @@ function GameFrame() {
   const ko = lang === 'ko'
   const query = useHistoricalRead(`${historicalPath}/${sessionId}`)
   if (!historicalIdentity()) return <Navigate to={`${base}/games`} replace />
-  if (query.isPending || query.isError) return <Wait lang={lang} error={query.error} retry={query.refetch} />
+  if (query.isPending) return <GameLoading />
+  if (query.isError) return <Wait lang={lang} error={query.error} retry={query.refetch} />
   const game = query.data
   return <>
     {game.status === 'active' && <header className="tm-clockbar">

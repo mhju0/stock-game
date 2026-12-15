@@ -1,3 +1,5 @@
+import { LoadingLabel } from '../components/LoadingStatus'
+import GameLoading from '../components/GameLoading'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
@@ -215,7 +217,7 @@ function ArchiveGameModal({ session, t, onClose, onArchive, onArchived }) {
             {t('common.cancel')}
           </button>
           <button type="button" className="btn btn-primary" onClick={archive} disabled={submitting}>
-            {submitting ? t('common.loading') : t('games.archiveGame')}
+            {submitting ? <LoadingLabel /> : t('games.archiveGame')}
           </button>
         </div>
       </div>
@@ -301,7 +303,7 @@ function GameManagementModal({ session, locale, t, onClose, onSave, onUpdated, o
             onClick={() => updateSession({ title: title.trim() || null }, 'rename')}
             disabled={Boolean(submitting) || titleTooLong || titleUnchanged}
           >
-            {submitting === 'rename' ? t('common.loading') : t('games.saveName')}
+            {submitting === 'rename' ? <LoadingLabel /> : t('games.saveName')}
           </button>
           <button
             type="button"
@@ -388,7 +390,7 @@ function DeleteGameModal({ session, t, onClose, onDelete, onDeleted }) {
             onClick={deleteSession}
             disabled={!canDelete || submitting}
           >
-            {submitting ? t('common.loading') : t('games.deleteGame')}
+            {submitting ? <LoadingLabel /> : t('games.deleteGame')}
           </button>
         </div>
       </div>
@@ -423,23 +425,7 @@ function Games() {
   const [managingSession, setManagingSession] = useState(null)
   const [deletingSession, setDeletingSession] = useState(null)
   const [archivingSession, setArchivingSession] = useState(null)
-  const [coldStart, setColdStart] = useState(false)
-  const coldStartTimerRef = useRef(null)
-
   const locale = i18n.language === 'ko' ? 'ko-KR' : 'en-US'
-
-  // Render free tier spins down; a returning visitor's first request here can
-  // take tens of seconds. After a short delay show the same hint Login uses
-  // so this (the app's real entry point) doesn't look broken either.
-  useEffect(() => {
-    if (loading) {
-      coldStartTimerRef.current = setTimeout(() => setColdStart(true), 4000)
-    } else {
-      clearTimeout(coldStartTimerRef.current)
-      setColdStart(false)
-    }
-    return () => clearTimeout(coldStartTimerRef.current)
-  }, [loading])
 
   const activeSessions = useMemo(
     () => sessions.filter((session) => session.status === 'active'),
@@ -461,7 +447,7 @@ function Games() {
   }
 
   if (loading) {
-    return <PageState title={t('games.loading')} body={coldStart ? t('auth.coldStartHint') : ''} />
+    return <div className="card page-state-card"><GameLoading page /></div>
   }
 
   if (sessionsQuery.isError) {

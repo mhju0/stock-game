@@ -1,3 +1,5 @@
+import { LoadingLabel } from '../components/LoadingStatus'
+import GameLoading from '../components/GameLoading'
 import { useLanguage } from './labels'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -148,11 +150,13 @@ export function Welcome({ showGuide }) {
         </section>}
       </>}
       {!playable && <section className="entry-card entry-availability">
-        {windowsUnavailable ? <Wait lang={lang} error={windowsQuery.error} retry={retryWindows} /> : <>
+        {windowsQuery.isPending && <GameLoading />}
+        {windowsQuery.isError && <Wait lang={lang} error={windowsQuery.error} retry={retryWindows} />}
+        {!windowsUnavailable && <>
           <h2>{t('entry.noPeriods')}</h2>
           <p>{t('entry.noPeriodsDetail')}</p>
         </>}
-        <p>{t('entry.resume')}</p>
+        {!windowsQuery.isPending && <p>{t('entry.resume')}</p>}
       </section>}
     </div>
   </>
@@ -205,7 +209,7 @@ export function Setup() {
   return <>
     <Heading title={ko ? '내 펀드 만들기' : 'Start your fund'}
       subtitle={era ? era[lang] : random ? (ko ? '랜덤 시작' : 'Random start') : date ? formattedDate(date, lang) : null} />
-    {query.isPending || query.isError ? <Wait lang={lang} error={query.error} retry={query.refetch} />
+    {query.isPending ? <GameLoading /> : query.isError ? <Wait lang={lang} error={query.error} retry={query.refetch} />
       : !window ? <Panel title={ko ? '지원하지 않는 날짜입니다' : 'This date is unavailable'}>
         <LinkButton to={base}>{ko ? '다른 날짜 선택' : 'Choose another date'}</LinkButton>
       </Panel> : <form className="tm-setup" onSubmit={submit}>
@@ -254,7 +258,7 @@ export function Setup() {
           {mutation.isError && <p role="alert">{ko ? '게임을 시작하지 못했습니다. 다시 시도해 주세요.'
             : 'The game could not start. Try again.'}</p>}
           <button className="tm-button tm-primary" disabled={mutation.isPending}>
-            {mutation.isPending ? (ko ? '시작 중' : 'Starting…') : (ko ? '게임 시작' : 'Start the game')}
+            {mutation.isPending ? <LoadingLabel>{ko ? '시작 중' : 'Starting…'}</LoadingLabel> : (ko ? '게임 시작' : 'Start the game')}
           </button>
         </div>
       </form>}

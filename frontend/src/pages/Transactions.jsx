@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/LoadingStatus'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -43,7 +44,7 @@ function Transactions() {
   if (
     transactionsQuery.isLoading ||
     (transactionsQuery.isFetching && transactionsQuery.data === undefined)
-  ) return <p>{t('common.loading')}</p>
+  ) return <LoadingStatus />
   if (transactionsQuery.isError) {
     return (
       <div className="card" style={{ textAlign: 'center', padding: 40 }}>

@@ -1,0 +1,57 @@
+.loading-status,
+.game-loading {
+  display: grid;
+  gap: .625rem;
+  color: var(--tm-ink);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.game-loading .page-state-title { margin: 0; }
+.game-loading p { color: var(--tm-muted); font-size: .9375rem; margin: 0; }
+
+.loading-track {
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--tm-line);
+}
+
+.loading-track > span {
+  display: block;
+  width: 32%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tm-ink);
+  transform: translateX(106%);
+  animation: loading-sweep 2.4s ease-in-out infinite;
+}
+
+@keyframes loading-sweep {
+  0%, 100% { transform: translateX(106%); }
+  25% { transform: translateX(0); }
+  75% { transform: translateX(212%); }
+}
+
+.loading-status,
+.game-loading .loading-track { width: min(100%, 22rem); }
+
+.trade-loading-state .loading-track { width: min(100%, 16rem); }
+
+.loading-label { position: relative; }
+.loading-label .loading-track {
+  position: absolute;
+  inset: auto 0 -4px;
+  height: 2px;
+  background: transparent;
+}
+.loading-label .loading-track > span { background: currentColor; }
+
+.loading-status { color: var(--tm-muted); }
+.loading-centered { margin-inline: auto; text-align: center; }
+.page-state-card .loading-track { justify-self: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-track > span { animation: none; }
+}

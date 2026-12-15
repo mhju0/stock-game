@@ -1,3 +1,4 @@
+import { LoadingLabel } from '../components/LoadingStatus'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -73,7 +74,7 @@ function Register() {
         </div>
 
         <button type="submit" className="tm-button tm-primary auth-submit" disabled={loading}>
-          {loading ? t('common.loading') : t('auth.register')}
+          {loading ? <LoadingLabel /> : t('auth.register')}
         </button>
       </form>
     </AuthShell>
