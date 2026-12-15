@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import EntryShell from './EntryShell'
 import { useAuthFeedbackScroll } from './useAuthFeedbackScroll'
-import { Heading } from '../timeMachine/parts'
+import { Heading } from './Heading'
 
 export function AuthError({ children, origin }) {
   const alert = useRef(null)
