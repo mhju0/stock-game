@@ -258,6 +258,27 @@ test.beforeEach(async ({ page }) => {
   await installApiFixture(page)
 })
 
+test('My Games shows localized progress until the saved games arrive', async ({ page }) => {
+  await seedAuthenticatedUser(page, 'test-user', { lang: 'ko', theme: 'dark' })
+  let release
+  const pending = new Promise(resolve => { release = resolve })
+  await page.route('**/game/sessions?include_all=true', async route => {
+    await pending
+    await route.fallback()
+  })
+  try {
+    await page.goto('/games')
+    const loading = page.getByRole('status').filter({ hasText: '게임 정보를 불러오는 중' })
+    await expect(loading).toContainText('처음에는 시간이 조금 더 걸릴 수 있어요')
+    await expect(loading.locator('.loading-track')).toBeVisible()
+    release()
+    await expect(page.getByText(activeSession.title).first()).toBeVisible()
+    await expect(loading).toHaveCount(0)
+  } finally {
+    release()
+  }
+})
+
 test('session detail does not move desktop navigation', async ({ page }) => {
   await seedAuthenticatedUser(page)
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -1143,9 +1164,13 @@ test('keeps the newest stock search results when an earlier response arrives lat
   const search = page.getByRole('textbox', { name: 'Search' })
   await search.fill('Apple')
   await expect.poll(() => Boolean(releaseEarlier)).toBe(true)
+  const progress = page.getByRole('status').filter({ hasText: 'Loading…' })
+  await expect(progress.locator('.loading-track')).toBeVisible()
+  await expect(page.locator('.game-loading')).toHaveCount(0)
   await search.fill('Microsoft')
   const microsoft = page.getByRole('button', { name: /Microsoft.*View details/ })
   await expect(microsoft).toBeVisible()
+  await expect(progress).toHaveCount(0)
   const earlierResponse = page.waitForResponse('**/stock/search/Apple')
   releaseEarlier()
   await finished

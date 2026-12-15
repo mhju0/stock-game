@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/LoadingStatus'
 import { apiFetch } from '../api'
 import { useState, useEffect, useContext, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -191,7 +192,7 @@ function SearchStock() {
         </div>
         <p className="trade-search-hint">{t('stock.searchHint')}</p>
 
-        {searching && <p style={{ padding: '12px 0', color: 'var(--text-secondary)', fontSize: 13 }}>{t('common.loading')}</p>}
+        {searching && <div style={{ padding: '12px 0' }}><LoadingStatus /></div>}
 
         {results.length > 0 && (
           <div style={{ marginTop: 8 }}>
@@ -253,7 +254,7 @@ function SearchStock() {
 
       {loadingStock && showDelayedStockLoading && (
         <div className="card" style={{ textAlign: 'center', padding: 32, color: 'var(--text-secondary)' }}>
-          {t('stock.loadingDetails')}
+          <LoadingStatus centered label={t('stock.loadingDetails')} />
         </div>
       )}
 
@@ -295,7 +296,7 @@ function SearchStock() {
               ))}
             </div>
             {historyLoading ? (
-              <div className="empty-state stock-chart-state">{t('common.loading')}</div>
+              <div className="empty-state stock-chart-state"><LoadingStatus centered /></div>
             ) : historyError ? (
               <div className="empty-state stock-chart-state" role="alert">
                 <p>{historyError}</p>

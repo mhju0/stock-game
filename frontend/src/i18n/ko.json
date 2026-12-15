@@ -336,6 +336,7 @@
     "progressComplete": "{{percent}}% 진행"
   },
   "games": {
+    "firstLoadHint": "처음에는 시간이 조금 더 걸릴 수 있어요. 잠시만 기다려 주세요.",
     "title": "내 게임",
     "activeTitle": "진행 중인 게임",
     "pastTitle": "지난 게임",

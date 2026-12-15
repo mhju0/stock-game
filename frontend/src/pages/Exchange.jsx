@@ -1,3 +1,4 @@
+import LoadingStatus, { LoadingLabel } from '../components/LoadingStatus'
 import { apiFetch } from '../api'
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -87,7 +88,7 @@ function Exchange() {
     }
   }
 
-  if (loading) return <p>{t('common.loading')}</p>
+  if (loading) return <LoadingStatus />
   if (rateError || accountQuery.isError || !rate || !account) return (
     <div className="card" style={{ textAlign: 'center', padding: 40 }}>
       <p style={{ color: 'var(--danger)', marginBottom: 12 }}>
@@ -196,7 +197,7 @@ function Exchange() {
         )}
 
         <button className="btn btn-primary" style={{ width: '100%' }} onClick={execute} disabled={executeDisabled}>
-          {submitting ? t('common.loading') : t('exchange.execute')}
+          {submitting ? <LoadingLabel /> : t('exchange.execute')}
         </button>
 
         {message && (

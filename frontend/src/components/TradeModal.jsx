@@ -1,3 +1,4 @@
+import { LoadingLabel, LoadingTrack } from './LoadingStatus'
 import { apiFetch } from '../api'
 import { useState, useEffect, useContext, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -305,9 +306,8 @@ function TradeModal({
         </div>
 
         {loading ? (
-          <div className="trade-loading-state">
-            <div className="trade-loading-spinner" aria-hidden="true" />
-            <p>{t("stock.loadingDetails")}</p>
+          <div className="trade-loading-state" role="status" aria-label={modalTitle}>
+            <LoadingTrack />
           </div>
         ) : !stock || stock.error ? (
           <p role={message ? "alert" : undefined} style={{ color: message ? 'var(--danger)' : 'var(--text-secondary)' }}>
@@ -444,7 +444,7 @@ function TradeModal({
                     onClick={submitTrade}
                     disabled={confirmDisabled}
                   >
-                    {submitting ? t("common.loading") : t("common.confirm")}
+                    {submitting ? <LoadingLabel /> : t("common.confirm")}
                   </button>
                 </div>
               </div>

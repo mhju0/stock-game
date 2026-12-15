@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/LoadingStatus'
 import { useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
@@ -98,7 +99,7 @@ function Portfolio() {
     return acc
   }, {}), [holdings])
 
-  if (loading) return <p>{t('common.loading')}</p>
+  if (loading) return <LoadingStatus />
   if (accountQuery.isError || holdingsQuery.isError || !account) return (
     <div className="card" style={{ textAlign: 'center', padding: 40 }}>
       <p style={{ color: 'var(--danger)', marginBottom: 12 }}>

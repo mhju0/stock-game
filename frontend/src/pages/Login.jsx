@@ -1,3 +1,4 @@
+import { LoadingTrack } from '../components/LoadingStatus'
 import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -76,7 +77,7 @@ function Login() {
           {error && <AuthError origin={origin}>{error}</AuthError>}
           <div role="status" className="auth-status">
             {loading && <div ref={feedback} className="auth-loading">
-              <div className="auth-loading-track" aria-hidden="true"><span /></div>
+              <LoadingTrack />
               <p>{status}</p>
             </div>}
           </div>

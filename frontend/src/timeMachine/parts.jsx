@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/LoadingStatus'
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { money, percent } from './data'
@@ -23,10 +24,10 @@ export function Heading({ title, subtitle, children }) {
 }
 
 export function Wait({ error, retry, lang }) {
-  return <div className="tm-state" role={error ? 'alert' : 'status'}>
-    <p>{error ? (lang === 'ko' ? '정보를 불러오지 못했습니다.' : 'This information could not be loaded.')
-      : (lang === 'ko' ? '불러오는 중입니다.' : 'Loading…')}</p>
-    {error && retry && <button className="tm-button" onClick={retry}>{lang === 'ko' ? '다시 시도' : 'Try again'}</button>}
+  if (!error) return <LoadingStatus />
+  return <div className="tm-state" role="alert">
+    <p>{lang === 'ko' ? '정보를 불러오지 못했습니다.' : 'This information could not be loaded.'}</p>
+    {retry && <button className="tm-button" onClick={retry}>{lang === 'ko' ? '다시 시도' : 'Try again'}</button>}
   </div>
 }
 

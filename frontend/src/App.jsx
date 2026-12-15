@@ -7,6 +7,8 @@ import { useSessionDetailQuery, useSessionListQuery } from "./query/queries";
 import { SessionPortfolioScope } from "./query/portfolioScope";
 import { gamePath, getSessionIdFromPath, sessionStatusLabelKey } from "./sessionRoutes";
 import ErrorBoundary from "./components/ErrorBoundary";
+import { LoadingTrack } from "./components/LoadingStatus";
+import GameLoading from "./components/GameLoading";
 import StockBrand from "./components/StockBrand";
 import LanguageToggle from "./components/LanguageToggle";
 import DemoAccess from "./components/DemoAccess";
@@ -32,6 +34,7 @@ function RouteLoading() {
   const { t } = useTranslation();
   return (
     <div className="route-loading" role="status" aria-label={t("common.loading")}>
+      <LoadingTrack />
       <span className="route-loading-line route-loading-line-short" />
       <span className="route-loading-line" />
       <span className="route-loading-panel" />
@@ -48,12 +51,11 @@ function RequireAuth({ children }) {
 }
 
 function ResolveGameRedirect({ section = "status" }) {
-  const { t } = useTranslation();
   const location = useLocation();
   const { currentUserId } = useContext(UserContext);
   const sessionsQuery = useSessionListQuery(currentUserId);
 
-  if (sessionsQuery.isLoading) return <p>{t("common.loading")}</p>;
+  if (sessionsQuery.isLoading) return <GameLoading />;
 
   const session = Array.isArray(sessionsQuery.data?.sessions)
     ? sessionsQuery.data.sessions[0]
@@ -70,7 +72,7 @@ function SessionGuard() {
   const sessionQuery = useSessionDetailQuery(currentUserId, sessionId);
   const session = sessionQuery.data?.session || null;
 
-  if (sessionQuery.isLoading) return <p>{t("common.loading")}</p>;
+  if (sessionQuery.isLoading) return <GameLoading />;
 
   if (!session) {
     return (
