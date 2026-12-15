@@ -45,7 +45,7 @@ export const sessionQueryKeys = {
   ],
 }
 
-export const queryKeys = {
+const queryKeys = {
   watchlist: (userId) => ['watchlist', userId],
   watchlistContains: (userId, ticker) => ['watchlist-contains', userId, ticker],
 }
