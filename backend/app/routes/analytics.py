@@ -1,3 +1,5 @@
+import math
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -102,14 +104,15 @@ def _by_stock_response(
     if not valuation_available(holdings, rate, prices):
         raise HTTPException(status_code=503, detail="Market prices unavailable")
 
-    realized_by_ticker: dict[str, float] = {}
+    # A sell saved without its profit makes that ticker's total unknown, not zero.
+    realized_by_ticker: dict[str, float | None] = {}
     realized_trades_by_ticker: dict[str, int] = {}
     for t in transactions:
         if t.transaction_type != "SELL":
             continue
-        realized_by_ticker[t.ticker] = realized_by_ticker.get(t.ticker, 0.0) + (
-            t.realized_pnl or 0.0
-        )
+        total = realized_by_ticker.get(t.ticker, 0.0)
+        known = total is not None and t.realized_pnl is not None and math.isfinite(t.realized_pnl)
+        realized_by_ticker[t.ticker] = total + t.realized_pnl if known else None
         realized_trades_by_ticker[t.ticker] = realized_trades_by_ticker.get(t.ticker, 0) + 1
 
     results = []
@@ -139,7 +142,10 @@ def _by_stock_response(
                 "total_value_krw": round(total_value_krw, 2),
                 "unrealized_pnl": round(unrealized_pnl, 2),
                 "unrealized_pnl_pct": round(pnl_pct, 2),
-                "realized_pnl": round(realized_by_ticker.get(h.ticker, 0.0), 2),
+                "realized_pnl": (
+                    None if realized_by_ticker.get(h.ticker, 0.0) is None
+                    else round(realized_by_ticker.get(h.ticker, 0.0), 2)
+                ),
                 "realized_trades": realized_trades_by_ticker.get(h.ticker, 0),
             }
         )
