@@ -3,10 +3,11 @@
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
+import weakref
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import inspect, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import DEMO_USERNAME, get_current_user
@@ -20,7 +21,7 @@ from app.services.historical_gameplay import (
     active_data, claim, create_game, delete_game, execute, make_guest, public_game, windows,
 )
 from app.services.historical_session_service import HistoricalOwner, get_owned_historical_session
-from app.services.history_service import historical_market, historical_schema_available
+from app.services.history_service import historical_market, historical_schema_available, schema_seen_once
 from app.services.public_rate_limit import trade_rate_limiter
 
 router = APIRouter(prefix="/historical-games", tags=["historical games"])
@@ -116,13 +117,17 @@ def prevent_cache(response: Response):
     response.headers["Cache-Control"] = "private, no-store"
 
 
+_ledger_seen = weakref.WeakSet()
+
+
 def gameplay_available(db):
     if not historical_schema_available(db):
         return False
-    inspector = inspect(db.connection())
-    return all(inspector.has_table(name) for name in ledger_metadata.tables) and any(
-        column["name"] == "share_ratio" for column in inspector.get_columns(historical_positions.name)
-    )
+    return schema_seen_once(db, _ledger_seen, lambda inspector: (
+        all(inspector.has_table(name) for name in ledger_metadata.tables) and any(
+            column["name"] == "share_ratio" for column in inspector.get_columns(historical_positions.name)
+        )
+    ))
 
 
 def require_gameplay(db):
