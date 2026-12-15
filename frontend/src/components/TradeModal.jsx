@@ -81,7 +81,7 @@ function TradeModal({
       setShowDelayedLoading(true);
     }, 300);
 
-    apiFetch(`/stock/${ticker}`, {}, (error) => { if (current) setMessage(error) })
+    apiFetch(`/stock/${encodeURIComponent(ticker)}`, {}, (error) => { if (current) setMessage(error) })
       .then((stockData) => {
         if (!current) return
         window.clearTimeout(loadingTimer)

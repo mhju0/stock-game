@@ -88,7 +88,7 @@ function SearchStock() {
     setHistory([])
     setHistoryError('')
     setHistoryLoading(true)
-    apiFetch(`/stock/${selectedTicker}/history?period=${historyPeriod}`, {}, (error) => { if (!cancelled) setHistoryError(error) })
+    apiFetch(`/stock/${encodeURIComponent(selectedTicker)}/history?period=${encodeURIComponent(historyPeriod)}`, {}, (error) => { if (!cancelled) setHistoryError(error) })
       .then(data => {
         if (!cancelled && Array.isArray(data)) setHistory(data)
       })

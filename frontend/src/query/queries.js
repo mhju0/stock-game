@@ -238,7 +238,7 @@ export function useAnalyticsRealizedQuery() {
 export function useWatchlistContainsQuery(userId, ticker) {
   return useQuery({
     queryKey: queryKeys.watchlistContains(userId, ticker),
-    queryFn: () => apiFetchOrThrow(`/watchlist/contains?ticker=${ticker}`),
+    queryFn: () => apiFetchOrThrow(`/watchlist/contains?ticker=${encodeURIComponent(ticker)}`),
     enabled: !!userId && !!ticker,
     ...queryDefaults,
   })
@@ -250,9 +250,9 @@ export function useWatchlistToggleMutation(userId) {
   return useMutation({
     mutationFn: async ({ ticker, isInWatchlist }) => {
       if (isInWatchlist) {
-        return apiFetchOrThrow(`/watchlist/remove/${ticker}`, { method: 'DELETE' })
+        return apiFetchOrThrow(`/watchlist/remove/${encodeURIComponent(ticker)}`, { method: 'DELETE' })
       }
-      return apiFetchOrThrow(`/watchlist/add?ticker=${ticker}`, { method: 'POST' })
+      return apiFetchOrThrow(`/watchlist/add?ticker=${encodeURIComponent(ticker)}`, { method: 'POST' })
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.watchlist(userId) })
