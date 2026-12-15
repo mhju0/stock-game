@@ -1,5 +1,5 @@
 import { API } from '../config'
-import { getDemoMode, getToken, isAuthenticated } from '../auth'
+import { getDemoMode, getToken, isAuthenticated, removeToken } from '../auth'
 
 const GUEST_KEY = 'stockGameHistoricalGuest'
 export const historicalPath = '/historical-games'
@@ -16,8 +16,11 @@ export async function historicalRequest(path, { body, signal, method, scope, key
   if (key) headers['Idempotency-Key'] = key
 
   const identity = historicalIdentity()
-  if ((scope === 'private' && identity === 'account') || scope === 'claim') {
-    headers.Authorization = `Bearer ${getToken()}`
+  const token = getToken()
+  // Only the account token was sent, so a 401 can only be about that token.
+  const accountOnly = scope === 'private' && identity === 'account'
+  if (accountOnly || scope === 'claim') {
+    headers.Authorization = `Bearer ${token}`
   }
   if ((scope === 'private' && identity === 'guest') || scope === 'claim') {
     headers['X-Historical-Guest'] = guestCredential()
@@ -29,6 +32,12 @@ export async function historicalRequest(path, { body, signal, method, scope, key
     signal,
   })
   if (response.status === 204) return null
+  // Same rule as apiFetch: a rejected account token is dropped and the player
+  // signs in again, unless another tab already replaced it.
+  if (response.status === 401 && accountOnly && getToken() === token) {
+    removeToken()
+    window.location.href = '/login'
+  }
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {
     const error = new Error(typeof data.detail === 'string' ? data.detail : 'Request unavailable')
