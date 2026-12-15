@@ -97,7 +97,7 @@ tests; a change that needs a test changed is a red flag.
   `/docs` fails closed unless `ENABLE_DEV_TOOLS`; security-headers middleware; the 422
   handler strips the echoed input.
 - `app/services/market_data_provider.py`: negative cache for misses; both caches FIFO-bounded.
-- `requirements.txt` fully pinned; `frontend/vercel.json` CSP and security headers;
+- `requirements.txt` fully pinned, transitive packages pinned by `constraints.txt` (applied with `-c`); `frontend/vercel.json` CSP and security headers;
   Dependabot security updates, CodeQL default setup, least-privilege workflow tokens.
 
 Accepted, not planned (JWT revocation and password change, the duplicate-username
