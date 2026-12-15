@@ -3,24 +3,26 @@
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
+import weakref
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import inspect, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import DEMO_USERNAME, get_current_user
 from app.database import get_db
+from app.historical_auth import get_historical_owner
 from app.historical_ledger_models import historical_positions, ledger_metadata
 from app.historical_session_models import historical_game_sessions
 from app.models import User
-from app.routes.history import get_historical_owner
+from app.schemas import MAX_DB_INT, NO_NUL_PATTERN, SessionId
 from app.services.auth_rate_limit import client_address
 from app.services.historical_gameplay import (
     active_data, claim, create_game, delete_game, execute, make_guest, public_game, windows,
 )
 from app.services.historical_session_service import HistoricalOwner, get_owned_historical_session
-from app.services.history_service import historical_market, historical_schema_available
+from app.services.history_service import historical_market, historical_schema_available, schema_seen_once
 from app.services.public_rate_limit import trade_rate_limiter
 
 router = APIRouter(prefix="/historical-games", tags=["historical games"])
@@ -29,8 +31,8 @@ Owner = Annotated[HistoricalOwner, Depends(get_historical_owner)]
 
 
 class HistoricalGameCreate(BaseModel):
-    window_id: int = Field(gt=0)
-    title: str = Field(min_length=1, max_length=80)
+    window_id: int = Field(gt=0, le=MAX_DB_INT)
+    title: str = Field(min_length=1, max_length=80, pattern=NO_NUL_PATTERN)
     starting_cash: Decimal = Field(gt=0, le=1_000_000_000, decimal_places=2)
     duration_days: int = Field(default=365, ge=2, le=3650)
     start_date: date | None = None
@@ -56,13 +58,13 @@ class HistoricalGameCreate(BaseModel):
 
 
 class HistoricalVersion(BaseModel):
-    version: int = Field(ge=1)
+    version: int = Field(ge=1, le=MAX_DB_INT)
 
 
 class HistoricalOrder(HistoricalVersion):
     kind: Literal["buy", "sell"]
-    symbol: str = Field(min_length=1, max_length=20)
-    venue: str | None = Field(default=None, max_length=12)
+    symbol: str = Field(min_length=1, max_length=20, pattern=NO_NUL_PATTERN)
+    venue: str | None = Field(default=None, max_length=12, pattern=NO_NUL_PATTERN)
     quantity: int | None = Field(default=None, strict=True, ge=1, le=1_000_000)
     close_all: bool = False
 
@@ -116,13 +118,17 @@ def prevent_cache(response: Response):
     response.headers["Cache-Control"] = "private, no-store"
 
 
+_ledger_seen = weakref.WeakSet()
+
+
 def gameplay_available(db):
     if not historical_schema_available(db):
         return False
-    inspector = inspect(db.connection())
-    return all(inspector.has_table(name) for name in ledger_metadata.tables) and any(
-        column["name"] == "share_ratio" for column in inspector.get_columns(historical_positions.name)
-    )
+    return schema_seen_once(db, _ledger_seen, lambda inspector: (
+        all(inspector.has_table(name) for name in ledger_metadata.tables) and any(
+            column["name"] == "share_ratio" for column in inspector.get_columns(historical_positions.name)
+        )
+    ))
 
 
 def require_gameplay(db):
@@ -185,7 +191,7 @@ def start_game(body: HistoricalGameCreate, request: Request, db: Db, owner: Owne
 
 
 @router.get("/{session_id}", dependencies=[Depends(prevent_cache)])
-def detail(session_id: int, db: Db, owner: Owner, request: Request):
+def detail(session_id: SessionId, db: Db, owner: Owner, request: Request):
     require_gameplay(db)
     limit(request, "read", 90, owner)
     for _ in range(2):
@@ -203,7 +209,7 @@ def detail(session_id: int, db: Db, owner: Owner, request: Request):
 
 @router.post("/{session_id}/commands", dependencies=[Depends(prevent_cache)])
 def command(
-    session_id: int, body: HistoricalCommand, request: Request, db: Db, owner: Owner,
+    session_id: SessionId, body: HistoricalCommand, request: Request, db: Db, owner: Owner,
     key: Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=64,
                                pattern=r"^[a-zA-Z0-9._:-]+$")],
 ):
@@ -213,7 +219,7 @@ def command(
 
 
 @router.delete("/{session_id}", status_code=204, dependencies=[Depends(prevent_cache)])
-def remove(session_id: int, request: Request, db: Db, owner: Owner):
+def remove(session_id: SessionId, request: Request, db: Db, owner: Owner):
     require_gameplay(db)
     limit(request, "delete", 12, owner)
     delete_game(db, owner, session_id)

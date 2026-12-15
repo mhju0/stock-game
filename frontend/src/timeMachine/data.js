@@ -1,4 +1,6 @@
-export const base = '/time-machine'
+import { timeMachinePath } from '../paths'
+
+export const base = timeMachinePath
 export const runPath = (id, page = '') => `${base}/games/${id}${page ? `/${page}` : ''}`
 
 export const eras = [

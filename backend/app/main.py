@@ -5,12 +5,11 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import asyncio
 import fcntl
-import threading
 import time
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -29,7 +28,6 @@ from app.routes.historical_games import router as historical_games_router
 from app.routes.users import router as users_router
 from app.routes.stocks import router as stocks_router
 from app.services.market_data_provider import ExchangeRateUnavailable
-from app.services.market_service import schedule_refresh
 from app.services.snapshot_service import run_snapshot_batch
 from app.services.seed_service import load_market_anchor, seed_demo
 
@@ -106,13 +104,6 @@ async def snapshot_loop():
             logger.exception("Snapshot batch failed; retrying on the next scheduled run")
 
 
-async def market_refresh_loop():
-    while True:
-        await asyncio.sleep(6 * 3600)
-        thread = threading.Thread(target=schedule_refresh)
-        thread.start()
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     quote_deadline = time.monotonic() + STARTUP_QUOTE_DEADLINE_SECONDS
@@ -146,19 +137,12 @@ async def lifespan(app: FastAPI):
             _lock_fd.close()
             _lock_fd = None
 
-    if is_scheduler:
-        thread = threading.Thread(target=schedule_refresh)
-        thread.start()
-
     snapshot_task = asyncio.create_task(snapshot_loop()) if is_scheduler else None
-    refresh_task = asyncio.create_task(market_refresh_loop()) if is_scheduler else None
 
     yield
 
     if snapshot_task:
         snapshot_task.cancel()
-    if refresh_task:
-        refresh_task.cancel()
     if _lock_fd:
         fcntl.flock(_lock_fd, fcntl.LOCK_UN)
         _lock_fd.close()
@@ -204,16 +188,31 @@ app.add_middleware(
 # Registered after CORS so it is the outermost layer and stamps every response,
 # including preflights and error paths. Browsers ignore HSTS delivered over
 # plain HTTP (RFC 6797 s8.1), so it is inert in local dev and needs no env gate.
+SECURITY_HEADERS = {
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+def _with_security_headers(response):
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    return response
+
+
 @app.middleware("http")
 async def add_security_headers(request, call_next):
-    response = await call_next(request)
-    response.headers.setdefault(
-        "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
-    )
-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "DENY")
-    response.headers.setdefault("Referrer-Policy", "no-referrer")
-    return response
+    return _with_security_headers(await call_next(request))
+
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception):
+    """An unhandled error is answered by Starlette's outermost layer, outside
+    the middleware above, so the same headers are set here. The body matches
+    Starlette's default, and the error is still raised for the server log."""
+    return _with_security_headers(PlainTextResponse("Internal Server Error", status_code=500))
 
 
 @app.exception_handler(ExchangeRateUnavailable)

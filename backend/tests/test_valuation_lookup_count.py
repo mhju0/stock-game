@@ -8,6 +8,8 @@ cached price is stale and Yahoo is failing, every repeated lookup is another
 upstream call that cannot succeed. These tests drive the real provider seam.
 """
 
+import threading
+
 import pandas as pd
 import pytest
 
@@ -19,19 +21,23 @@ TICKERS = ["AAPL", "MSFT", "005930.KS"]
 class _CountingTicker:
     calls = {"history": 0, "info": 0}
     failing = False
+    # Cold tickers are fetched from worker threads, so count under a lock.
+    lock = threading.Lock()
 
     def __init__(self, ticker):
         self.ticker = ticker
 
     def history(self, period="1d", **_kwargs):
-        type(self).calls["history"] += 1
+        with self.lock:
+            type(self).calls["history"] += 1
         if type(self).failing:
             raise RuntimeError("upstream unavailable")
         return pd.DataFrame({"Close": [101.5]})
 
     @property
     def info(self):
-        type(self).calls["info"] += 1
+        with self.lock:
+            type(self).calls["info"] += 1
         if type(self).failing:
             raise RuntimeError("upstream unavailable")
         kr = self.ticker.endswith(".KS")

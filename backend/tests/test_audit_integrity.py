@@ -285,7 +285,6 @@ def test_fx_outage_preserves_cash_and_history(client, auth_headers, db_session, 
     user = db_session.get(User, session.user_id)
     balances = user.balance_krw, user.balance_usd
     expired = {"value": 1390.0, "timestamp": 0}
-    monkeypatch.setattr("app.services.exchange_service.cached_rate", expired)
     monkeypatch.setattr(market_data_provider, "_exchange_rate_cache", expired)
     monkeypatch.setattr(market_data_provider, "yf", None)
     assert client.get("/exchange-rate", headers=auth_headers).status_code == 503

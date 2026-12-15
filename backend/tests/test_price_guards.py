@@ -69,21 +69,26 @@ class TestGetStockPriceGuard:
             assert stock_service.get_stock_price("AAPL") == 123.46
 
 
+@pytest.fixture
+def cold_rate_cache(monkeypatch):
+    cache = {"value": None, "timestamp": 0}
+    monkeypatch.setattr(market_data_provider, "_exchange_rate_cache", cache)
+    return cache
+
+
 class TestGetExchangeRateGuard:
-    def test_nan_rate_raises_and_is_not_cached(self):
-        exchange_service.cached_rate = {"value": None, "timestamp": 0}
+    def test_nan_rate_raises_and_is_not_cached(self, cold_rate_cache):
         with patch.object(market_data_provider, "yf", _yf_with_close(float("nan"))):
             with pytest.raises(market_data_provider.ExchangeRateUnavailable):
                 exchange_service.get_exchange_rate()
         # A NaN must never poison the cache for the rest of the process lifetime.
-        assert exchange_service.cached_rate["value"] is None
+        assert cold_rate_cache["value"] is None
 
-    def test_valid_rate_cached(self):
-        exchange_service.cached_rate = {"value": None, "timestamp": 0}
+    def test_valid_rate_cached(self, cold_rate_cache):
         with patch.object(market_data_provider, "yf", _yf_with_close(1400.0)):
             rate = exchange_service.get_exchange_rate()
         assert rate == 1400.0
-        assert exchange_service.cached_rate["value"] == 1400.0
+        assert cold_rate_cache["value"] == 1400.0
 
 
 class TestBuyRejectsBadPrice:

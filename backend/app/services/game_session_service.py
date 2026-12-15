@@ -11,7 +11,7 @@ TERMINAL_SESSION_STATES = {"completed", "archived"}
 NON_TRADEABLE_STATES = TERMINAL_SESSION_STATES | {"expired"}
 
 
-def _as_aware_utc(value: datetime | None) -> datetime | None:
+def as_aware_utc(value: datetime | None) -> datetime | None:
     if value is None:
         return None
     if value.tzinfo is None:
@@ -21,10 +21,10 @@ def _as_aware_utc(value: datetime | None) -> datetime | None:
 
 def is_session_expired(session: GameSession, now: datetime | None = None) -> bool:
     """Return whether the session has passed its configured end date."""
-    end_date = _as_aware_utc(session.end_date)
+    end_date = as_aware_utc(session.end_date)
     if end_date is None:
         return False
-    current_time = _as_aware_utc(now) or datetime.now(timezone.utc)
+    current_time = as_aware_utc(now) or datetime.now(timezone.utc)
     return end_date <= current_time
 
 

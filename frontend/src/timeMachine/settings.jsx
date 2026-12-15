@@ -6,7 +6,8 @@ import { UserContext } from '../context/userContext'
 import { getDemoMode, isAuthenticated } from '../auth'
 import ThemeToggle from '../components/ThemeToggle'
 import { guestCredential, transferHistoricalGames } from './api'
-import { Heading, LinkButton, Modal, Panel } from './parts'
+import { Heading } from '../components/Heading'
+import { LinkButton, Modal, Panel } from './parts'
 
 export function GuestModeSettings() {
   const lang = useLanguage()

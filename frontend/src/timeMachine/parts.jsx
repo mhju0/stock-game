@@ -15,14 +15,6 @@ export function Panel({ title, action, children, className = '' }) {
   </section>
 }
 
-export function Heading({ title, subtitle, children }) {
-  return <div className="tm-heading">
-    <h1>{title}</h1>
-    {subtitle && <p>{subtitle}</p>}
-    {children}
-  </div>
-}
-
 export function Wait({ error, retry, lang }) {
   if (!error) return <LoadingStatus />
   return <div className="tm-state" role="alert">

@@ -4,9 +4,8 @@ import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { historicalPath, historicalRequest } from './api'
 import { base, formattedDate, money, percent, runPath } from './data'
-import {
-  Chart, Heading, LinkButton, Modal, Panel, PerformanceDetails, Return, Stars, Wait,
-} from './parts'
+import { Heading } from '../components/Heading'
+import { Chart, LinkButton, Modal, Panel, PerformanceDetails, Return, Stars, Wait } from './parts'
 import { useHistoricalCommand, useHistoricalRead } from './useHistorical'
 import GroupedAmount from '../components/GroupedAmount'
 

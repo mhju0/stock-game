@@ -462,6 +462,19 @@ def _execute_sell(
     )
 
 
+def _warm_quote(lookup, *args) -> None:
+    """Fetch a quote before the account lock is taken.
+
+    The provider can take seconds, and every other write by the account waits
+    on that lock. The result is discarded: the read under the lock still
+    decides the trade and reports any failure, now usually from the cache.
+    """
+    try:
+        lookup(*args)
+    except Exception:
+        pass
+
+
 def sell_stock(
     db: Session,
     user_id: int,
@@ -471,10 +484,16 @@ def sell_stock(
     client_request_id: str | None = None,
 ) -> dict:
     ticker = ticker.upper()
+    order = (db, user_id, client_request_id, "SELL", ticker, quantity, game_session_id)
+    # As in buy_stock: a resend is answered before any market data is needed,
+    # and checked again under the user lock.
+    replay = _replay_committed_order(*order)
+    if replay is not None:
+        return replay
+    _warm_quote(get_stock_price, ticker)
+
     user = _load_user(db, user_id)
-    replay = _replay_committed_order(
-        db, user_id, client_request_id, "SELL", ticker, quantity, game_session_id
-    )
+    replay = _replay_committed_order(*order)
     if replay is not None:
         return replay
     session = _resolve_trade_session(db, user, game_session_id)
@@ -635,11 +654,15 @@ def exchange_currency(
     game_session_id: int | None = None,
     client_request_id: str | None = None,
 ) -> dict:
-    user = _load_user(db, user_id)
     from_currency, to_currency = _validate_exchange_request(from_currency, to_currency)
-    replay = _replay_committed_exchange(
-        db, user_id, client_request_id, from_currency, to_currency, amount, game_session_id
-    )
+    order = (db, user_id, client_request_id, from_currency, to_currency, amount, game_session_id)
+    replay = _replay_committed_exchange(*order)
+    if replay is not None:
+        return replay
+    _warm_quote(get_exchange_rate)
+
+    user = _load_user(db, user_id)
+    replay = _replay_committed_exchange(*order)
     if replay is not None:
         return replay
     session = _resolve_trade_session(db, user, game_session_id)

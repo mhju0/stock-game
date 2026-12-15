@@ -256,6 +256,15 @@ def get_stock_price(ticker: str) -> float | None:
     return market_data_provider.get_stock_price(ticker)
 
 
+def has_fresh_price(ticker: str) -> bool:
+    return market_data_provider.has_fresh_price(ticker)
+
+
+def has_fresh_info(ticker: str) -> bool:
+    cached = _info_cache.get(ticker.upper())
+    return bool(cached and time.time() - cached["ts"] < INFO_CACHE_TTL)
+
+
 def get_stock_history(ticker: str, period: str = "1mo") -> list[dict]:
     return market_data_provider.get_stock_history(ticker, period)
 

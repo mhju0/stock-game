@@ -8,7 +8,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { isAuthenticated } from '../auth'
 import { historicalIdentity, historicalPath, startHistoricalGame } from './api'
 import { base, eligibleEras, eras, formattedDate, money, runPath } from './data'
-import { Heading, LinkButton, Panel, Wait } from './parts'
+import { Heading } from '../components/Heading'
+import { LinkButton, Panel, Wait } from './parts'
 import { useHistoricalRead, useWindowList } from './useHistorical'
 
 const today = () => new Date().toISOString().slice(0, 10)

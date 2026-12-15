@@ -7,6 +7,7 @@ from decimal import Decimal
 from hashlib import sha256
 import hmac
 import json
+import weakref
 
 from fastapi import HTTPException
 from sqlalchemy import and_, func, inspect, or_, select
@@ -21,9 +22,27 @@ from app.history_models import fx_rates, instrument_tickers, instruments, price_
 from app.services.history_dataset import CoverageSpec, _cutoff, _latest, _ranges, _utc, latest_rows, parse_spec
 
 
+# Binds whose historical tables have been seen. Migrations only add these
+# tables, so a positive answer holds for the life of the process; a negative
+# one is asked again, which lets a migration take effect without a restart.
+_schema_seen = weakref.WeakSet()
+
+
+def schema_seen_once(db: Session, seen, probe) -> bool:
+    """Run a schema probe until it first succeeds for this database."""
+    bind = db.get_bind()
+    if bind in seen:
+        return True
+    available = probe(inspect(db.connection()))
+    if available:
+        seen.add(bind)
+    return available
+
+
 def historical_schema_available(db: Session) -> bool:
-    inspector = inspect(db.connection())
-    return inspector.has_table(historical_game_sessions.name) and inspector.has_table(playable_windows.name)
+    return schema_seen_once(db, _schema_seen, lambda inspector: (
+        inspector.has_table(historical_game_sessions.name) and inspector.has_table(playable_windows.name)
+    ))
 
 
 def require_historical_schema(db: Session) -> None:
@@ -57,6 +76,19 @@ class HistoricalMarket:
         )
 
     def universe(self):
+        """Instruments tradable on this market's day.
+
+        Loaded once per market: the fields are frozen and every read is
+        bounded by the pinned row ids, so the answer cannot change. Callers
+        get their own row dicts.
+        """
+        rows = self.__dict__.get("_universe")
+        if rows is None:
+            rows = self._load_universe()
+            object.__setattr__(self, "_universe", rows)
+        return [row.copy() for row in rows]
+
+    def _load_universe(self):
         listings = self.known(
             instrument_tickers,
             instrument_tickers.c.provider == self.spec.listing_provider,

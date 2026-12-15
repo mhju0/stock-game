@@ -1318,3 +1318,63 @@ test turns flaky under parallel load, lower `workers` before adding retries.
 The CI checkouts no longer persist the job token, the Playwright install steps
 no longer claim a 20-minute limit inside a 15-minute job, and the keepalive job
 has its own timeout instead of the six-hour default.
+
+## 2026-12-16 — Engineering audit: choices made where a decision was needed
+
+The 2026-12-15 engineering audit marked several fixes as needing an owner
+decision. The owner asked for the recommended option in each case, with the
+rejected alternative recorded. The audit report itself stays out of the
+repository (D-13); findings that were not fixed are listed there, not here.
+
+**Transitive dependencies.** `backend/constraints.txt` pins every package the
+backend installs, and `requirements.txt` applies it with `-c`, so Render and CI
+keep their install command. It is resolved for Linux and the Python in
+`.python-version`; resolving for plain `3.11` selects an older `soupsieve` with
+known advisories, because newer releases need 3.11.5. Regenerate it with the
+command in the file's header whenever a requirement changes. Rejected: a
+hash-locked `--require-hashes` file, whose platform-specific wheels break
+local macOS installs.
+
+**Usernames.** New usernames may not start or end with whitespace or contain
+control, format or line-separator characters, and the reserved demo name is
+compared after width and case folding. Login accepts whatever was registered,
+so no existing account is locked out. Rejected: a case-insensitive unique
+index, which needs a production migration. A registration that loses a race
+for a name now gets the same 409 as the availability check.
+
+**Quotes and locks.** Sell and exchange answer a resend and warm the quote
+before taking the account lock, as buy already did. The read under the lock
+still decides the trade, so prices, expiry checks and error responses are
+unchanged. Rejected: moving the quote out of the lock entirely, which changes
+the order of the expiry re-check. Portfolio reads fetch uncached quotes with at
+most four workers per request. Releasing the database connection before any
+provider call was not done; it is a larger change to every read route.
+
+**Startup work.** The API no longer downloads the legacy top-30 lists at start
+or every six hours. `/market/top30` keeps its on-request refresh and 12-hour
+cache. Rejected: deleting the route, which is kept for client compatibility.
+
+**Development funds.** With `ENABLE_DEV_TOOLS` on, add-funds and remove-funds
+change the current session's cash and only that session's snapshots. The
+environment gate is unchanged and any signed-in user may still call them in a
+development environment. Rejected: deleting the endpoints.
+
+**Per-stock realized profit.** `/analytics/by-stock` returns `null` for a
+ticker when one of its sells has no saved profit, following the rule that an
+unavailable value is never shown as zero. Rejected: a separate availability
+flag per row, which widens the response for a field no page reads.
+
+**Time machine sign-out.** A 401 for a request that carried only the account
+token clears that token and returns to sign-in, as the main client does.
+Rejected: merging the two HTTP clients, which belongs to a planned frontend
+phase.
+
+**Production build guard.** A build with `VERCEL_ENV=production` fails unless
+`VITE_API_URL` is https on a real host and `VITE_ENABLE_DEV_TOOLS` is not
+`true`. Preview, CI and local builds are unchanged.
+
+Not changed, by recommendation: the import-time placeholder password hash
+(auth timing hardening), module-level provider imports, `--max-requests 500`,
+a default cap on performance history, the session reporting code in
+`routes/game.py`, and the responses that answer 200 with an error body. Each
+needs its own approved phase.

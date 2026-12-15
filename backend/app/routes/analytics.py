@@ -1,9 +1,12 @@
+import math
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import Holding, PortfolioSnapshot, Transaction, User
+from app.schemas import SessionId
 from app.services.exchange_service import get_exchange_rate
 from app.services.market_data_provider import ExchangeRateUnavailable
 from app.services.game_session_service import get_owned_session
@@ -102,14 +105,15 @@ def _by_stock_response(
     if not valuation_available(holdings, rate, prices):
         raise HTTPException(status_code=503, detail="Market prices unavailable")
 
-    realized_by_ticker: dict[str, float] = {}
+    # A sell saved without its profit makes that ticker's total unknown, not zero.
+    realized_by_ticker: dict[str, float | None] = {}
     realized_trades_by_ticker: dict[str, int] = {}
     for t in transactions:
         if t.transaction_type != "SELL":
             continue
-        realized_by_ticker[t.ticker] = realized_by_ticker.get(t.ticker, 0.0) + (
-            t.realized_pnl or 0.0
-        )
+        total = realized_by_ticker.get(t.ticker, 0.0)
+        known = total is not None and t.realized_pnl is not None and math.isfinite(t.realized_pnl)
+        realized_by_ticker[t.ticker] = total + t.realized_pnl if known else None
         realized_trades_by_ticker[t.ticker] = realized_trades_by_ticker.get(t.ticker, 0) + 1
 
     results = []
@@ -139,7 +143,10 @@ def _by_stock_response(
                 "total_value_krw": round(total_value_krw, 2),
                 "unrealized_pnl": round(unrealized_pnl, 2),
                 "unrealized_pnl_pct": round(pnl_pct, 2),
-                "realized_pnl": round(realized_by_ticker.get(h.ticker, 0.0), 2),
+                "realized_pnl": (
+                    None if realized_by_ticker.get(h.ticker, 0.0) is None
+                    else round(realized_by_ticker.get(h.ticker, 0.0), 2)
+                ),
                 "realized_trades": realized_trades_by_ticker.get(h.ticker, 0),
             }
         )
@@ -211,13 +218,23 @@ def _by_sector_response(holdings: list[Holding]) -> list[dict]:
     return results
 
 
+def _sell_transactions(db: Session, user_id: int, game_session_id: int | None) -> list[Transaction]:
+    """Realized profit only reads sells, so buys and exchanges stay in the database."""
+    return (
+        transactions_query(db, user_id, game_session_id)
+        .filter(Transaction.transaction_type == "SELL")
+        .order_by(Transaction.created_at.desc())
+        .all()
+    )
+
+
 def _realized_response(transactions: list[Transaction]) -> dict:
     return summarize_realized([t for t in transactions if t.transaction_type == "SELL"])
 
 
 @router.get("/game/sessions/{session_id}/analytics/performance")
 def get_session_performance(
-    session_id: int,
+    session_id: SessionId,
     limit: int | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -277,14 +294,13 @@ def get_performance(
 
 @router.get("/game/sessions/{session_id}/analytics/by-stock")
 def session_performance_by_stock(
-    session_id: int,
+    session_id: SessionId,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     session = get_owned_session(db, current_user, session_id)
     holdings = holdings_query(db, current_user.id, session.id).all()
-    transactions = transactions_query(db, current_user.id, session.id).all()
-    return _by_stock_response(holdings, transactions)
+    return _by_stock_response(holdings, _sell_transactions(db, current_user.id, session.id))
 
 
 @router.get("/analytics/by-stock")
@@ -300,13 +316,12 @@ def performance_by_stock(
         (Holding, Transaction),
     )
     holdings = holdings_query(db, current_user.id, game_session_id).all()
-    transactions = transactions_query(db, current_user.id, game_session_id).all()
-    return _by_stock_response(holdings, transactions)
+    return _by_stock_response(holdings, _sell_transactions(db, current_user.id, game_session_id))
 
 
 @router.get("/game/sessions/{session_id}/analytics/by-sector")
 def session_performance_by_sector(
-    session_id: int,
+    session_id: SessionId,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -333,17 +348,12 @@ def performance_by_sector(
 
 @router.get("/game/sessions/{session_id}/analytics/realized")
 def session_realized_performance(
-    session_id: int,
+    session_id: SessionId,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     session = get_owned_session(db, current_user, session_id)
-    transactions = (
-        transactions_query(db, current_user.id, session.id)
-        .order_by(Transaction.created_at.desc())
-        .all()
-    )
-    return _realized_response(transactions)
+    return _realized_response(_sell_transactions(db, current_user.id, session.id))
 
 
 @router.get("/analytics/realized")
@@ -358,9 +368,4 @@ def realized_performance(
         session,
         (Transaction,),
     )
-    transactions = (
-        transactions_query(db, current_user.id, game_session_id)
-        .order_by(Transaction.created_at.desc())
-        .all()
-    )
-    return _realized_response(transactions)
+    return _realized_response(_sell_transactions(db, current_user.id, game_session_id))
