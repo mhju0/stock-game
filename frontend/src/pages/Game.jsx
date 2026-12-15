@@ -147,7 +147,7 @@ function Game() {
     return (
       <div>
         <div className="page-header">
-          <div>
+          <div className="page-header-copy">
             <h1 className="page-title">{completedResult.title || status.title || t('game.title')}</h1>
             <p className="page-subtitle">{t('game.completedSubtitle')}</p>
           </div>
@@ -275,7 +275,7 @@ function Game() {
           ) : (
             <div>
               {holdings.map((holding) => (
-                <div key={`${holding.market}-${holding.ticker}`} className="interactive-row" style={{
+                <div key={`${holding.market}-${holding.ticker}`} className="interactive-row stock-value-row" style={{
                   display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                   padding: '14px 0', borderBottom: '1px solid var(--border-light)',
                 }}>

@@ -225,7 +225,6 @@ function Portfolio() {
               type="button"
               className="interactive-row portfolio-holding-row"
               onClick={() => setTradeTicker(h.ticker)}
-              aria-label={`${name}, ${t('holdings.shares', { count: h.quantity })}, ${fmt(h.current_price)}, ${fmt(h.unrealized_pnl)} (${pnlPct}). ${t(tradeDisabledReason ? 'stock.viewDetails' : 'stock.openTrade')}`}
               style={{
               display: 'flex', justifyContent: 'space-between', alignItems: 'center',
               padding: '14px 0', borderBottom: '1px solid var(--border-light)', cursor: 'pointer',
@@ -250,6 +249,7 @@ function Portfolio() {
                 </div>
                 <div className="row-meta" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{t('holdings.avgPrice')} {fmt(h.avg_price)}</div>
               </div>
+              <span className="sr-only">{t(tradeDisabledReason ? 'stock.viewDetails' : 'stock.openTrade')}</span>
             </button>
           )
         })}

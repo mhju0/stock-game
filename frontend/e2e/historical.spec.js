@@ -43,6 +43,30 @@ async function delayOpeningWindows(page, response) {
   return releaseWindows
 }
 
+for (const width of [390, 1440]) {
+  test(`keeps account and saves tap targets still while periods arrive at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const release = await delayOpeningWindows(page)
+    const links = ['Log In', 'Time Machine saves'].map(name => page.getByRole('link', { name, exact: true }))
+    try {
+      await page.goto('/time-machine')
+      await links[0].waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      const positions = await Promise.all(links.map(link => link.boundingBox()))
+      release()
+      await expect(page.locator('.tm-start-grid')).toBeVisible()
+      for (const [i, link] of links.entries()) {
+        const { x, y, width, height } = positions[i]
+        expect(await link.evaluate((el, point) => el.contains(document.elementFromPoint(...point)),
+          [x + width / 2, y + height / 2])).toBe(true)
+        expect(await link.boundingBox()).toEqual(positions[i])
+      }
+    } finally {
+      release()
+    }
+  })
+}
+
 test('returns to the same guide button when the opening becomes playable', async ({ page }) => {
   const releaseWindows = await delayOpeningWindows(page)
   await page.goto('/time-machine')

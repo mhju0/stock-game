@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { money, percent } from './data'
+import GroupedAmount from '../components/GroupedAmount'
 
 export function Return({ value, lang }) {
   return <span className={`tm-num ${value > 0 ? 'tm-gain' : value < 0 ? 'tm-loss' : ''}`}>{percent(value, lang)}</span>
@@ -84,7 +85,7 @@ export function PerformanceDetails({ result, currency, lang }) {
   if (!result) return null
   const ko = lang === 'ko'
   const rows = [
-    [ko ? '펀드 가치' : 'Fund value', money(result.value, currency, lang)],
+    [ko ? '펀드 가치' : 'Fund value', <GroupedAmount>{money(result.value, currency, lang)}</GroupedAmount>],
     [ko ? 'S&P 500 (달러)' : 'S&P 500 (USD)', percent(result.benchmark_usd_return, lang)],
     [ko ? '환율 효과' : 'FX effect', percent(result.fx_effect, lang)],
   ]

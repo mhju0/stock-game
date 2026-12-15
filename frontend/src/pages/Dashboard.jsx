@@ -235,10 +235,10 @@ function Dashboard() {
       )}
 
       <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <div className="stock-controls">
           <div className="card-title" style={{ marginBottom: 0 }}>{t('dashboard.myHoldings')}</div>
           
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="stock-filters">
             <MarketFilter value={filterMarket} onChange={e => setFilterMarket(e.target.value)} />
             
             <SortSelect value={sortBy} onChange={e => setSortBy(e.target.value)} />
@@ -270,7 +270,6 @@ function Dashboard() {
                 type="button"
                 className="holding-row"
                 onClick={() => setTradeTicker(h.ticker)}
-                aria-label={`${name}, ${t('holdings.shares', { count: h.quantity })}, ${fmt(h.current_price)}, ${pnlPct}. ${t(tradeDisabledReason ? 'stock.viewDetails' : 'stock.openTrade')}`}
               >
                 <div style={{ flex: 1 }}>
                   <strong style={{ fontSize: 15 }}>{name}</strong>
@@ -290,6 +289,7 @@ function Dashboard() {
                     {Number.isFinite(h.unrealized_pnl) && h.unrealized_pnl >= 0 ? '+' : ''}{pnlPct}
                   </div>
                 </div>
+                <span className="sr-only">{t(tradeDisabledReason ? 'stock.viewDetails' : 'stock.openTrade')}</span>
               </button>
             )
           })

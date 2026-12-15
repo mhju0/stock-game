@@ -172,7 +172,6 @@ function Market() {
                 {...(!ranking.is_reference && {
                   type: 'button',
                   onClick: () => openStockDetails(s.ticker),
-                  'aria-label': `${s.rank}. ${name}, ${t('market.marketCap', { value: formattedCap })}, ${formatMoney(s.price, s.currency)}, ${Number.isFinite(s.change_pct) ? change : t('common.unavailable')}. ${t('stock.viewDetails')}`,
                 })}
               >
                 <span className="market-stock-rank numeric">{s.rank}</span>
@@ -182,8 +181,12 @@ function Market() {
                 </div>
                 <div className="market-stock-price numeric">
                   <strong>{formatMoney(s.price, s.currency)}</strong>
-                  <span className={Number.isFinite(s.change_pct) ? (s.change_pct >= 0 ? 'positive' : 'negative') : ''}>{change}</span>
+                  <span className={Number.isFinite(s.change_pct) ? (s.change_pct >= 0 ? 'positive' : 'negative') : ''}>
+                    {change}
+                    {!Number.isFinite(s.change_pct) && <span className="sr-only">{t('common.unavailable')}</span>}
+                  </span>
                 </div>
+                {!ranking.is_reference && <span className="sr-only">{t('stock.viewDetails')}</span>}
               </StockRow>
             );
           })}
