@@ -1,0 +1,68 @@
+# Exact versions of every package the backend installs, direct and transitive.
+# requirements.txt applies this file with "-c", so a redeploy of an unchanged
+# commit installs the same set and a rollback rolls dependencies back too.
+#
+# Resolved for the deploy target: Linux x86_64, the Python in .python-version.
+# Regenerate from backend/ after changing requirements.txt or
+# requirements-dev.txt, then review the diff and run pip-audit on it:
+#
+#   grep -v '^-c ' requirements.txt | uv pip compile - requirements-dev.txt \
+#     --python-version 3.11.9 --python-platform x86_64-unknown-linux-gnu \
+#     --no-header --no-annotate
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+bcrypt==5.0.0
+beautifulsoup4==4.15.0
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+click==8.5.1
+curl-cffi==0.17.1
+exchange-calendars==4.13.2
+fastapi==0.141.1
+greenlet==3.5.6
+gunicorn==26.2.0
+h11==0.16.0
+httpcore2==2.12.0
+httptools==0.9.0
+httpx2==2.12.0
+idna==3.22
+iniconfig==2.3.1
+korean-lunar-calendar==0.4.0
+lxml==6.2.1
+multitasking==0.0.13
+numpy==2.4.6
+packaging==26.4
+pandas==3.1.2
+peewee==4.5.3
+platformdirs==4.15.1
+pluggy==1.7.0
+protobuf==7.37.0
+psycopg2-binary==2.9.12
+pycparser==3.12
+pydantic==2.14.4
+pydantic-core==2.50.5
+pygments==2.21.0
+pyjwt==2.15.1
+pyluach==2.3.0
+pytest==9.1.1
+python-dateutil==4.0.0
+python-dotenv==1.2.3
+pytz==2026.6
+pyyaml==6.0.5
+requests==2.34.2
+soupsieve==4.1.5
+sqlalchemy==2.0.52
+starlette==1.6.0
+toolz==1.2.0
+truststore==0.10.5
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+tzdata==2026.6
+urllib3==2.8.1
+uvicorn==0.52.4
+uvloop==0.24.0
+watchfiles==1.3.0
+websockets==17.4
+yfinance==1.7.0
