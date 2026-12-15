@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_db
+from app.schemas import MAX_DB_INT
 from app.services.historical_session_service import (
     HistoricalOwner, get_historical_guest, get_owned_historical_session,
 )
@@ -48,7 +49,7 @@ def universe(
     response: Response,
     db: Annotated[Session, Depends(get_db)],
     owner: Annotated[HistoricalOwner, Depends(get_historical_owner)],
-    session_id: Annotated[int, Query(gt=0)],
+    session_id: Annotated[int, Query(gt=0, le=MAX_DB_INT)],
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 40,
     search: Annotated[str, Query(max_length=80)] = "",
@@ -75,7 +76,7 @@ def history(
     db: Annotated[Session, Depends(get_db)],
     owner: Annotated[HistoricalOwner, Depends(get_historical_owner)],
     ticker: Annotated[str, Path(min_length=1, max_length=20)],
-    session_id: Annotated[int, Query(gt=0)],
+    session_id: Annotated[int, Query(gt=0, le=MAX_DB_INT)],
     start: date | None = None,
     end: date | None = None,
     venue: Annotated[str | None, Query(max_length=12)] = None,

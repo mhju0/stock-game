@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.schemas import BuyRequest, SellRequest, ExchangeRequest
+from app.schemas import BuyRequest, ExchangeRequest, SellRequest, SessionId
 from app.services.trading_service import buy_stock, sell_stock, exchange_currency
 from app.auth import get_current_user
 from app.models import User
@@ -53,7 +53,7 @@ def exchange(request: ExchangeRequest, db: Session = Depends(get_db), current_us
 
 @router.post("/game/sessions/{session_id}/trade/buy")
 def buy_for_session(
-    session_id: int,
+    session_id: SessionId,
     request: BuyRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -74,7 +74,7 @@ def buy_for_session(
 
 @router.post("/game/sessions/{session_id}/trade/sell")
 def sell_for_session(
-    session_id: int,
+    session_id: SessionId,
     request: SellRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -95,7 +95,7 @@ def sell_for_session(
 
 @router.post("/game/sessions/{session_id}/trade/exchange")
 def exchange_for_session(
-    session_id: int,
+    session_id: SessionId,
     request: ExchangeRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),

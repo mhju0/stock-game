@@ -9,7 +9,7 @@ import time
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -188,16 +188,31 @@ app.add_middleware(
 # Registered after CORS so it is the outermost layer and stamps every response,
 # including preflights and error paths. Browsers ignore HSTS delivered over
 # plain HTTP (RFC 6797 s8.1), so it is inert in local dev and needs no env gate.
+SECURITY_HEADERS = {
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+def _with_security_headers(response):
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    return response
+
+
 @app.middleware("http")
 async def add_security_headers(request, call_next):
-    response = await call_next(request)
-    response.headers.setdefault(
-        "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
-    )
-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "DENY")
-    response.headers.setdefault("Referrer-Policy", "no-referrer")
-    return response
+    return _with_security_headers(await call_next(request))
+
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception):
+    """An unhandled error is answered by Starlette's outermost layer, outside
+    the middleware above, so the same headers are set here. The body matches
+    Starlette's default, and the error is still raised for the server log."""
+    return _with_security_headers(PlainTextResponse("Internal Server Error", status_code=500))
 
 
 @app.exception_handler(ExchangeRateUnavailable)

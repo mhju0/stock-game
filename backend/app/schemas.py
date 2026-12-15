@@ -21,6 +21,18 @@ MAX_STARTING_KRW = 1_000_000_000_000
 MAX_STARTING_USD = 1_000_000_000
 
 
+# Ids and offsets reach integer columns and SQL OFFSET. A value past the column
+# range is refused by the database driver, which would surface as a 500.
+MAX_DB_INT = 2**31 - 1
+
+SessionId = Annotated[int, Path(ge=1, le=MAX_DB_INT)]
+# Handlers clamp a negative offset to zero, so only the top needs a bound.
+PageOffset = Annotated[int, Query(le=MAX_DB_INT)]
+
+# PostgreSQL text cannot hold a NUL byte; the driver refuses the whole statement.
+NO_NUL_PATTERN = r"^[^\x00]*$"
+
+
 class BuyRequest(BaseModel):
     ticker: str = Field(pattern=TICKER_PATTERN)
     quantity: int = Field(gt=0, le=MAX_TRADE_QUANTITY)
@@ -43,12 +55,12 @@ class NewGameRequest(BaseModel):
 
 
 class GameSessionCreateRequest(BaseModel):
-    title: str | None = Field(default=None, max_length=80)
+    title: str | None = Field(default=None, max_length=80, pattern=NO_NUL_PATTERN)
     duration_days: int = Field(default=90, gt=0, le=MAX_DURATION_DAYS)
     starting_balance_krw: float = Field(default=10_000_000, gt=0, le=MAX_STARTING_KRW, allow_inf_nan=False)
     starting_balance_usd: float = Field(default=0.0, ge=0, le=MAX_STARTING_USD, allow_inf_nan=False)
 
 
 class GameSessionUpdateRequest(BaseModel):
-    title: str | None = Field(default=None, max_length=80)
+    title: str | None = Field(default=None, max_length=80, pattern=NO_NUL_PATTERN)
     status: str | None = None

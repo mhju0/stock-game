@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.auth import DEMO_USERNAME, get_current_user
 from app.database import get_db
 from app.models import GameSession, Holding, PortfolioSnapshot, Transaction, User
-from app.schemas import GameSessionCreateRequest, GameSessionUpdateRequest, NewGameRequest
+from app.schemas import GameSessionCreateRequest, GameSessionUpdateRequest, NewGameRequest, PageOffset, SessionId
 from app.services.benchmark_service import get_benchmark_data
 from app.services.exchange_service import get_exchange_rate
 from app.services.market_data_provider import ExchangeRateUnavailable
@@ -630,7 +630,7 @@ def create_game_session(
 
 @router.get("/sessions/{session_id}")
 def get_game_session(
-    session_id: int,
+    session_id: SessionId,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -640,7 +640,7 @@ def get_game_session(
 
 @router.patch("/sessions/{session_id}")
 def update_game_session(
-    session_id: int,
+    session_id: SessionId,
     request: GameSessionUpdateRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -682,7 +682,7 @@ def update_game_session(
 
 @router.delete("/sessions/{session_id}")
 def delete_game_session(
-    session_id: int,
+    session_id: SessionId,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -704,7 +704,7 @@ def delete_game_session(
 
 @router.get("/sessions/{session_id}/status")
 def get_game_session_status(
-    session_id: int,
+    session_id: SessionId,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -714,7 +714,7 @@ def get_game_session_status(
 
 @router.get("/sessions/{session_id}/summary")
 def get_game_session_summary(
-    session_id: int,
+    session_id: SessionId,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -724,7 +724,7 @@ def get_game_session_summary(
 
 @router.get("/sessions/{session_id}/result")
 def get_game_session_result(
-    session_id: int,
+    session_id: SessionId,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -779,7 +779,7 @@ def game_status(
 @router.get("/history")
 def game_history(
     limit: int = 100,
-    offset: int = 0,
+    offset: PageOffset = 0,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):

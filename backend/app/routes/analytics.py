@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import Holding, PortfolioSnapshot, Transaction, User
+from app.schemas import SessionId
 from app.services.exchange_service import get_exchange_rate
 from app.services.market_data_provider import ExchangeRateUnavailable
 from app.services.game_session_service import get_owned_session
@@ -223,7 +224,7 @@ def _realized_response(transactions: list[Transaction]) -> dict:
 
 @router.get("/game/sessions/{session_id}/analytics/performance")
 def get_session_performance(
-    session_id: int,
+    session_id: SessionId,
     limit: int | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -283,7 +284,7 @@ def get_performance(
 
 @router.get("/game/sessions/{session_id}/analytics/by-stock")
 def session_performance_by_stock(
-    session_id: int,
+    session_id: SessionId,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -312,7 +313,7 @@ def performance_by_stock(
 
 @router.get("/game/sessions/{session_id}/analytics/by-sector")
 def session_performance_by_sector(
-    session_id: int,
+    session_id: SessionId,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -339,7 +340,7 @@ def performance_by_sector(
 
 @router.get("/game/sessions/{session_id}/analytics/realized")
 def session_realized_performance(
-    session_id: int,
+    session_id: SessionId,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):

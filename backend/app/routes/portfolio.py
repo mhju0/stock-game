@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import Holding, PortfolioSnapshot, Transaction, User
+from app.schemas import PageOffset, SessionId
 from app.services.exchange_service import get_exchange_rate
 from app.services.market_data_provider import ExchangeRateUnavailable
 from app.services.game_session_service import get_owned_session
@@ -232,7 +233,7 @@ def _build_account_response(
 
 @router.get("/game/sessions/{session_id}/portfolio/account")
 def get_session_account(
-    session_id: int,
+    session_id: SessionId,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -297,7 +298,7 @@ def get_account(
 
 @router.get("/game/sessions/{session_id}/portfolio/holdings")
 def get_session_holdings(
-    session_id: int,
+    session_id: SessionId,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -324,9 +325,9 @@ def get_holdings(
 
 @router.get("/game/sessions/{session_id}/portfolio/transactions")
 def get_session_transactions(
-    session_id: int,
+    session_id: SessionId,
     limit: int = 200,
-    offset: int = 0,
+    offset: PageOffset = 0,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -344,7 +345,7 @@ def get_session_transactions(
 @router.get("/portfolio/transactions")
 def get_transactions(
     limit: int = 200,
-    offset: int = 0,
+    offset: PageOffset = 0,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -367,9 +368,9 @@ def get_transactions(
 
 @router.get("/game/sessions/{session_id}/portfolio/snapshots")
 def get_session_snapshots(
-    session_id: int,
+    session_id: SessionId,
     limit: int = 500,
-    offset: int = 0,
+    offset: PageOffset = 0,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -387,7 +388,7 @@ def get_session_snapshots(
 @router.get("/portfolio/snapshots")
 def get_snapshots(
     limit: int = 500,
-    offset: int = 0,
+    offset: PageOffset = 0,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
