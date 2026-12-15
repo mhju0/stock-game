@@ -99,6 +99,12 @@ def search_equities(query: str) -> list[dict]:
         return []
 
 
+def has_fresh_price(ticker: str) -> bool:
+    """Whether get_stock_price would answer from the cache right now."""
+    cached = _price_cache.get(ticker)
+    return bool(cached and _is_fresh(cached, time.time(), PRICE_CACHE_TTL))
+
+
 def get_stock_price(ticker: str) -> float | None:
     """Only a fresh latest close may be used for trading and valuation."""
     now = time.time()

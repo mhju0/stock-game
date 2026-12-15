@@ -1,6 +1,7 @@
 import math
+from concurrent.futures import ThreadPoolExecutor
 
-from app.services.stock_service import get_stock_price, get_stock_info
+from app.services.stock_service import get_stock_info, get_stock_price, has_fresh_info, has_fresh_price
 
 
 def resolved_sector(info: dict | None, holding_sector: str | None) -> str | None:
@@ -24,9 +25,23 @@ def resolved_industry(info: dict | None, holding_industry: str | None) -> str | 
     return None
 
 
-def get_prices_for_tickers(tickers: list[str]) -> dict[str, float | None]:
+# Portfolio reads hold a database connection while they wait for quotes, so
+# tickers the cache cannot answer are fetched a few at a time. Four matches the
+# provider's own chart-quote fan-out.
+QUOTE_LOOKUP_WORKERS = 4
+
+
+def _lookup_each(tickers: list[str], lookup, is_cached) -> dict:
     unique = list(dict.fromkeys(tickers))
-    return {ticker: get_stock_price(ticker) for ticker in unique}
+    uncached = sum(not is_cached(ticker) for ticker in unique)
+    if uncached < 2:
+        return {ticker: lookup(ticker) for ticker in unique}
+    with ThreadPoolExecutor(min(QUOTE_LOOKUP_WORKERS, uncached)) as pool:
+        return dict(zip(unique, pool.map(lookup, unique)))
+
+
+def get_prices_for_tickers(tickers: list[str]) -> dict[str, float | None]:
+    return _lookup_each(tickers, get_stock_price, has_fresh_price)
 
 
 def get_infos_for_tickers(tickers: list[str]) -> dict[str, dict]:
@@ -34,11 +49,9 @@ def get_infos_for_tickers(tickers: list[str]) -> dict[str, dict]:
     separately with get_prices_for_tickers. Skipping the info lookup's own price
     decoration avoids a second provider call per ticker when a stale cached
     price cannot be refreshed."""
-    unique = list(dict.fromkeys(tickers))
-    result: dict[str, dict] = {}
-    for ticker in unique:
-        result[ticker] = get_stock_info(ticker, include_price=False) or {}
-    return result
+    return _lookup_each(
+        tickers, lambda ticker: get_stock_info(ticker, include_price=False) or {}, has_fresh_info,
+    )
 
 
 def compute_holdings_value_krw(
