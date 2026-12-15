@@ -12,10 +12,10 @@ from sqlalchemy.orm import Session
 
 from app.auth import DEMO_USERNAME, get_current_user
 from app.database import get_db
+from app.historical_auth import get_historical_owner
 from app.historical_ledger_models import historical_positions, ledger_metadata
 from app.historical_session_models import historical_game_sessions
 from app.models import User
-from app.routes.history import get_historical_owner
 from app.schemas import MAX_DB_INT, NO_NUL_PATTERN, SessionId
 from app.services.auth_rate_limit import client_address
 from app.services.historical_gameplay import (
