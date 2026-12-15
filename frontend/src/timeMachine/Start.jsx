@@ -95,12 +95,25 @@ export function Welcome({ showGuide }) {
   const [year, month, day] = date.split('-')
   const displayDate = ko ? `${year}.${month}.${day}` : `${month}/${day}/${year}`
   return <>
-    <div ref={opening} className={playable ? 'entry-playable' : 'entry-split'}>
-      <Heading title={t(playable ? 'entry.chooseStart' : 'entry.introductionTitle')}
-        subtitle={t('entry.introduction')}>
-        <button type="button" className="tm-text-button" onClick={showGuide}>{t('entry.guide')}</button>
-      </Heading>
+    <div ref={opening} className="entry-welcome">
+      <Heading title={t('entry.introductionTitle')} subtitle={t('entry.introduction')} />
+      <nav className="entry-nav" aria-label={t('common.mainNavigation')}>
+        <div>
+          <Link to={accountPath} className={!playable && !windowsUnavailable ? 'tm-button tm-primary' : 'tm-button'}>{accountLabel}</Link>
+          <Link to={`${base}/games`}>{t('entry.historicalSaves')}</Link>
+        </div>
+        <div>
+          <button type="button" className="tm-text-button" onClick={showGuide}>{t('entry.guide')}</button>
+          <a href={ko ? '/guide.html#ko' : '/guide.html'}>{ko ? '데모 이용 방법' : 'Demo guide'}</a>
+        </div>
+        <div>
+          <Link to={`${base}/records`}>{ko ? '기록' : 'Records'}</Link>
+          <Link to={`${base}/daily`}>{ko ? '오늘의 도전' : 'Daily challenge'}</Link>
+          <Link to={`${base}/settings`}>{ko ? '설정' : 'Settings'}</Link>
+        </div>
+      </nav>
       {playable && <>
+        <h2 className="entry-start-title">{t('entry.chooseStart')}</h2>
         <div className="tm-start-grid">
           <section className="tm-choice entry-card" aria-labelledby="entry-date-title">
             <h2 id="entry-date-title">{ko ? '직접 선택' : 'Any date'}</h2>
@@ -134,26 +147,13 @@ export function Welcome({ showGuide }) {
           </ul>
         </section>}
       </>}
-      <div className="entry-links">
-        <div className={playable ? 'entry-account' : 'entry-card entry-availability'}>
-          {!playable && (windowsUnavailable ? <Wait lang={lang} error={windowsQuery.error} retry={retryWindows} /> : <>
-            <h2>{t('entry.noPeriods')}</h2>
-            <p>{t('entry.noPeriodsDetail')}</p>
-          </>)}
-          <div className={playable ? undefined : 'entry-resume'}>
-            {!playable && <p>{t('entry.resume')}</p>}
-            <Link to={accountPath} className={playable ? 'entry-nav-link'
-              : windowsUnavailable ? 'tm-button' : 'tm-button tm-primary'}>{accountLabel}</Link>
-          </div>
-        </div>
-        <nav className="entry-nav" aria-label={t('common.mainNavigation')}>
-          <a href={ko ? '/guide.html#ko' : '/guide.html'}>{ko ? '데모 이용 방법' : 'Demo guide'}</a>
-          <Link to={`${base}/games`}>{t('entry.historicalSaves')}</Link>
-          <Link to={`${base}/records`}>{ko ? '기록' : 'Records'}</Link>
-          <Link to={`${base}/daily`}>{ko ? '오늘의 도전' : 'Daily challenge'}</Link>
-          <Link to={`${base}/settings`}>{ko ? '설정' : 'Settings'}</Link>
-        </nav>
-      </div>
+      {!playable && <section className="entry-card entry-availability">
+        {windowsUnavailable ? <Wait lang={lang} error={windowsQuery.error} retry={retryWindows} /> : <>
+          <h2>{t('entry.noPeriods')}</h2>
+          <p>{t('entry.noPeriodsDetail')}</p>
+        </>}
+        <p>{t('entry.resume')}</p>
+      </section>}
     </div>
   </>
 }
@@ -212,12 +212,18 @@ export function Setup() {
         <Panel title={ko ? '펀드 설정' : 'Fund setup'}>
           <label>{ko ? '펀드 이름' : 'Fund name'}<input maxLength="80" value={fundName}
             onChange={event => setTitle(event.target.value)} required /></label>
-          <label>{ko ? '시장 및 통화' : 'Market and currency'}<select value={String(window.id)}
+          <label>{ko ? '시장 및 통화' : 'Market and currency'}<select value={String(window.id)} aria-describedby="fund-period"
             onChange={event => { setSelected(event.target.value); setCash(''); setManualDate('') }}>
             {options.map(option => <option key={option.id} value={option.id}>
-              {windowLabel(option, lang)} · {option.start_date} – {option.end_date}
+              {windowLabel(option, lang)}{options.length > 1 && ` · ${option.start_date} – ${option.end_date}`}
             </option>)}
           </select></label>
+          <p id="fund-period" className="tm-period">
+            <span className="tm-period-market" aria-hidden="true">{windowLabel(window, lang)}</span>
+            <time dateTime={window.start_date}>{formattedDate(window.start_date, lang)}</time>
+            {' – '}
+            <time dateTime={window.end_date}>{formattedDate(window.end_date, lang)}</time>
+          </p>
           {!date && !random && !daily && <label>{ko ? '시작일' : 'Start date'}
             <input type="date" min={window.start_date} max={window.end_date} value={manualDate || window.start_date}
               onChange={event => setManualDate(event.target.value)} required />

@@ -39,7 +39,7 @@ function WatchlistSection({ title, items, onOpenDetails, onTrade, onRemove, sort
 
   return (
     <div className="card" style={{ marginBottom: 16 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+      <div className="stock-controls">
         <div className="card-title" style={{ marginBottom: 0 }}>
           {title} ({items.length})
         </div>
@@ -60,7 +60,6 @@ function WatchlistSection({ title, items, onOpenDetails, onTrade, onRemove, sort
               type="button"
               className="watchlist-row-main"
               onClick={() => onOpenDetails(item.ticker)}
-              aria-label={`${name}, ${Number.isFinite(item.price) ? formatMoney(item.price, item.currency) : t('common.unavailable')}. ${t('stock.viewDetails')}`}
             >
               <div>
                 <strong style={{ fontSize: 15 }}>{name}</strong>
@@ -73,6 +72,7 @@ function WatchlistSection({ title, items, onOpenDetails, onTrade, onRemove, sort
                   {Number.isFinite(item.price) ? formatMoney(item.price, item.currency) : t('common.unavailable')}
                 </div>
               </div>
+              <span className="sr-only">{t('stock.viewDetails')}</span>
             </button>
             <div className="watchlist-actions">
               <button

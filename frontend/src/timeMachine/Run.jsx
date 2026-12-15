@@ -8,6 +8,11 @@ import {
   Chart, Heading, LinkButton, Modal, Panel, PerformanceDetails, Return, Stars, Wait,
 } from './parts'
 import { useHistoricalCommand, useHistoricalRead } from './useHistorical'
+import GroupedAmount from '../components/GroupedAmount'
+
+function displayMoney(value, currency, lang) {
+  return <GroupedAmount>{money(value, currency, lang)}</GroupedAmount>
+}
 
 function stockPath(game, asset, page = 'stock') {
   const params = new URLSearchParams()
@@ -100,7 +105,7 @@ function Holdings({ game, lang }) {
           {asset.symbol ? <Link to={stockPath(game, asset)}>{asset.name}</Link> : (ko ? '종목 정보 없음' : 'Instrument unavailable')}
           <small>{Number(asset.quantity).toLocaleString(lang)} {ko ? '주' : 'shares'}</small>
         </span>
-        <span className="tm-num">{money(asset.value, game.currency, lang)}
+        <span className="tm-num">{displayMoney(asset.value, game.currency, lang)}
           <small><Return value={asset.value != null && Number(asset.cost) > 0
             ? Number(asset.value) / Number(asset.cost) - 1 : null} lang={lang} /></small>
         </span>
@@ -144,7 +149,7 @@ export function Play() {
           aria-label={ko ? '게임 진행률' : 'Run progress'} /><span>{game.elapsed_days} / {game.duration_days}</span></div>
         <Stars result={result} lang={lang} />
         <div className="tm-actions tm-summary">
-          <span>{ko ? '현금' : 'Cash'} <b>{money(game.cash, game.currency, lang)}</b></span>
+          <span>{ko ? '현금' : 'Cash'} <b>{displayMoney(game.cash, game.currency, lang)}</b></span>
           {gap != null && <span className="tm-chip">
             {ko ? 'S&P 대비' : 'vs S&P'} {gap > 0 ? '+' : ''}{gap.toFixed(1)}{ko ? '%p' : ' pts'}
           </span>}
@@ -188,7 +193,7 @@ export function Market() {
           {query.data.items.map(asset => <li key={asset.symbol + asset.venue}>
             <Link className="tm-row" to={stockPath(game, asset)}><span><strong>{asset.name}</strong>
               {asset.symbol !== asset.name && <small>{asset.symbol} · {asset.venue}</small>}</span>
-            <span className="tm-num">{money(asset.close, asset.currency, lang)}
+            <span className="tm-num">{displayMoney(asset.close, asset.currency, lang)}
               <small><Return value={asset.change} lang={lang} /></small></span></Link>
           </li>)}
         </ul> : <p>{ko ? '검색 결과가 없습니다.' : 'No stocks found.'}</p>}
@@ -235,7 +240,7 @@ export function Stock({ order = false }) {
     <Heading title={asset.name} subtitle={asset.symbol !== asset.name ? `${asset.symbol} · ${asset.venue}` : null} />
     <Panel title={ko ? '가격 추이' : 'Price history'}>
       <div className="tm-actions">
-        <strong className="tm-num">{money(close?.close, asset.currency, lang)}</strong>
+        <strong className="tm-num">{displayMoney(close?.close, asset.currency, lang)}</strong>
         {game.god_mode && <label className="tm-checkbox"><input type="checkbox" checked={future}
           onChange={event => setFuture(event.target.checked)} />{ko ? '미래 데이터 보기' : 'Show future history'}</label>}
       </div>
@@ -284,10 +289,10 @@ function Order({ game, lang, asset, close, holding }) {
           {ko ? '전량 매도' : 'Sell all shares'}
         </label>}
         <dl className="tm-metrics">
-          <div><dt>{ko ? '종가' : 'Close'}</dt><dd>{money(close?.close, asset.currency, lang)}</dd></div>
+          <div><dt>{ko ? '종가' : 'Close'}</dt><dd>{displayMoney(close?.close, asset.currency, lang)}</dd></div>
           <div><dt>{ko ? '예상 주문 금액' : 'Estimated total'}</dt>
-            <dd>{money(close ? Number(close.close) * orderQuantity : null, asset.currency, lang)}</dd></div>
-          <div><dt>{ko ? '펀드 현금' : 'Fund cash'}</dt><dd>{money(game.cash, game.currency, lang)}</dd></div>
+            <dd>{displayMoney(close ? Number(close.close) * orderQuantity : null, asset.currency, lang)}</dd></div>
+          <div><dt>{ko ? '펀드 현금' : 'Fund cash'}</dt><dd>{displayMoney(game.cash, game.currency, lang)}</dd></div>
         </dl>
       </Panel>
       <div className="tm-go"><Failure lang={lang} error={mutation.error} />
@@ -308,8 +313,8 @@ export function Portfolio() {
     <div className="tm-run-grid">
       <Panel title={ko ? '펀드 가치' : 'Fund value'}>
         <dl className="tm-metrics">
-          <div><dt>{ko ? '총 가치' : 'Total value'}</dt><dd>{money(game.value, game.currency, lang)}</dd></div>
-          <div><dt>{ko ? '현금' : 'Cash'}</dt><dd>{money(game.cash, game.currency, lang)}</dd></div>
+          <div><dt>{ko ? '총 가치' : 'Total value'}</dt><dd>{displayMoney(game.value, game.currency, lang)}</dd></div>
+          <div><dt>{ko ? '현금' : 'Cash'}</dt><dd>{displayMoney(game.cash, game.currency, lang)}</dd></div>
         </dl>
         <PerformanceDetails result={game.performance} currency={game.currency} lang={lang} />
       </Panel>
@@ -319,7 +324,7 @@ export function Portfolio() {
           <div className="tm-row"><span><strong>{trade.name}</strong><small className={trade.kind === 'buy' ? 'tm-buy' : 'tm-sell'}>
             {trade.kind === 'buy' ? (ko ? '매수' : 'Buy') : (ko ? '매도' : 'Sell')}
             {' · '}{Number(trade.quantity).toLocaleString(lang)} {ko ? '주' : 'shares'}</small></span>
-          <span className="tm-num">{money(trade.total, game.currency, lang)}</span></div>
+          <span className="tm-num">{displayMoney(trade.total, game.currency, lang)}</span></div>
         </li>)}</ul> : <p>{ko ? '체결된 주문이 없습니다.' : 'No filled orders.'}</p>}
       </Panel>
     </div>

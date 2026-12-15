@@ -140,7 +140,7 @@ function Exchange() {
         <div className="metric-card">
           <div className="metric-label">{t('exchange.currentRate')}</div>
           <div className="metric-value">₩{rate.toLocaleString()}</div>
-          <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>{t('exchange.perUsd')}</div>
+          <div style={{ fontSize: '0.6875rem', color: 'var(--text-secondary)', marginTop: 2 }}>{t('exchange.perUsd')}</div>
         </div>
       </div>
 
@@ -149,17 +149,17 @@ function Exchange() {
 
         <div className="segmented-control" style={{ marginBottom: 16 }}>
           <button className={`btn segmented-button ${fromCurrency === 'KRW' ? 'segmented-button-selected' : ''}`} onClick={() => { setFromCurrency('KRW'); setAmount(''); setMessage('') }} style={{
-            flex: 1, minWidth: 120,
+            flex: '1 1 8rem', minWidth: 0,
           }}>KRW → USD</button>
           <button className={`btn segmented-button ${fromCurrency === 'USD' ? 'segmented-button-selected' : ''}`} onClick={() => { setFromCurrency('USD'); setAmount(''); setMessage('') }} style={{
-            flex: 1, minWidth: 120,
+            flex: '1 1 8rem', minWidth: 0,
           }}>USD → KRW</button>
         </div>
 
         <div style={{ display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
           {quickAmounts.map(v => (
             <button key={v} className="btn" onClick={() => setAmount(String(v))} style={{
-              fontSize: 13, padding: '6px 12px',
+              fontSize: '0.8125rem', padding: '6px 12px',
               background: parseFloat(amount) === v ? 'var(--border-light)' : 'transparent',
               border: '1px solid var(--border)',
             }}>
@@ -169,20 +169,20 @@ function Exchange() {
           <button className="btn" onClick={() => {
             const max = fromCurrency === 'KRW' ? account.balance_krw : account.balance_usd
             setAmount(String(max))
-          }} style={{ fontSize: 13, padding: '6px 12px', border: '1px solid var(--border)', color: 'var(--accent)', fontWeight: 600 }}>
+          }} style={{ fontSize: '0.8125rem', padding: '6px 12px', border: '1px solid var(--border)', color: 'var(--accent)', fontWeight: 600 }}>
             {t('exchange.allFunds')}
           </button>
         </div>
 
         <input className="input" type="number" placeholder={t('exchange.amount')} aria-label={t('exchange.amount')} value={amount}
-          onChange={e => setAmount(e.target.value)} style={{ marginBottom: 12, fontSize: 16, textAlign: 'center' }} />
+          onChange={e => setAmount(e.target.value)} style={{ marginBottom: 12, fontSize: '1rem', textAlign: 'center' }} />
 
         {hasAmount && !invalidAmount && (
           <div style={{
             background: 'var(--surface-panel-strong)', border: '1px solid var(--border)', borderRadius: 12, padding: 16, textAlign: 'center', marginBottom: 16,
           }}>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{t('exchange.convertedAmount')}</div>
-            <div style={{ fontSize: 24, fontWeight: 700 }}>
+            <div style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>{t('exchange.convertedAmount')}</div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>
               {toCurrency === 'USD' ? formatMoney(converted, 'USD') : `₩${Math.round(converted).toLocaleString()}`}
             </div>
           </div>

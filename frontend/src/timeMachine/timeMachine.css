@@ -27,7 +27,8 @@
 .time-machine small { display: block; font-size: .85em; color: var(--tm-dim); }
 .time-machine[lang='ko'] { word-break: keep-all; }
 .time-machine label { display: grid; gap: .375rem; min-width: 0; color: var(--tm-muted); font-weight: 650; }
-.time-machine :is(input:not([type='checkbox'], [type='radio']), select) {
+.time-machine input:not([type='checkbox'], [type='radio']),
+.time-machine select {
   width: 100%;
   min-width: 0;
   min-height: 2.75rem;
@@ -35,7 +36,7 @@
   border-radius: var(--tm-radius);
   padding: .5rem .65rem;
   color: var(--tm-ink);
-  background: var(--tm-panel);
+  background-color: var(--tm-panel);
 }
 .time-machine [type='date'] { max-width: 100%; }
 .time-machine input[type='checkbox'],
@@ -156,7 +157,14 @@
 .tm-main > .tm-panel + .tm-panel { margin-top: .75rem; }
 .tm-panel-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem; padding: .7rem .9rem; border-bottom: 1px solid var(--tm-line); }
 .tm-panel-head a { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 650; }
-.tm-panel-body { display: grid; min-width: 0; gap: .75rem; padding: .9rem; }
+.tm-panel-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
+  min-width: 0;
+  gap: .75rem;
+  padding: .9rem;
+}
 .tm-run-grid { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; }
 .tm-run-grid > * { min-width: 0; }
 .tm-tools-grid { margin-top: .75rem; }
@@ -202,6 +210,10 @@
 .tm-list > li + li { border-top: 1px solid var(--tm-line); }
 .tm-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: center; min-height: 2.75rem; gap: .65rem; padding-block: .45rem; text-decoration: none; }
 .tm-row > :last-child { text-align: end; }
+@container (max-width: 20rem) {
+  .tm-row, .tm-metrics div { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
+  .tm-row > :last-child, .tm-metrics dd { text-align: start; }
+}
 a.tm-row:hover, a.tm-era-row:hover { background: var(--tm-muted-panel); }
 .tm-movers { display: grid; gap: .7rem; }
 .tm-movers[data-columns='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -213,7 +225,14 @@ a.tm-row:hover, a.tm-era-row:hover { background: var(--tm-muted-panel); }
 
 .tm-search { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin-bottom: .75rem; }
 .tm-search label { flex: 1 1 12rem; }
-.tm-setup { max-width: 45rem; display: grid; gap: .75rem; padding-bottom: .75rem; }
+.tm-setup { max-width: 45rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; padding-bottom: .75rem; }
+.tm-setup label { grid-template-columns: minmax(0, 1fr); }
+.tm-panel-body .tm-period { margin-top: -.5rem; font-size: .875rem; }
+.tm-period time { display: inline-block; max-width: 100%; }
+.tm-period-market { display: none; }
+@container (max-width: 14rem) {
+  .tm-period-market { display: block; }
+}
 .tm-go {
   position: sticky;
   bottom: 0;
@@ -261,14 +280,15 @@ html:has(.time-machine) { scroll-padding: 8.5rem 0 6rem; }
   .tm-choice-actions { grid-template-columns: 1fr; }
 }
 @media (max-width: 54rem) {
-  .time-machine { display: block; padding-bottom: var(--tm-tabs-height); }
+  .time-machine { display: block; padding-bottom: calc(var(--tm-tabs-height) + env(safe-area-inset-bottom)); }
   .tm-side { display: none; }
   .tm-mobile-brand { display: block; background: var(--tm-chrome); padding-inline: .4rem; }
   .tm-main { padding: .85rem .75rem 1.4rem; }
   .tm-clockbar { margin: -.85rem -.75rem .85rem; padding: .45rem .75rem; }
   .tm-start-grid, .tm-run-grid { grid-template-columns: minmax(0, 1fr); }
   .tm-choice { padding: .85rem; }
-  .tm-go { bottom: var(--tm-tabs-height); }
+  .tm-go { position: static; }
+  html:has(.tm-main) { scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
   .tm-mobile-tools { display: inline-flex; align-items: center; min-height: 2.75rem; }
   .tm-tabs {
     position: fixed;
@@ -295,8 +315,9 @@ html:has(.time-machine) { scroll-padding: 8.5rem 0 6rem; }
 @media (max-width: 28rem) {
   .tm-movers[data-columns='2'] { grid-template-columns: minmax(0, 1fr); }
   .tm-clockbar { position: static; }
-  .tm-clock-actions select { flex: 1; }
-  .tm-clock-actions .tm-button { flex: 1; }
+  .tm-clock { width: 100%; }
+  .tm-clock-actions select,
+  .tm-clock-actions .tm-button { flex: 1 1 6rem; }
 }
 @media (max-height: 34rem) {
   html:has(.time-machine) { scroll-padding: 1rem 0; }

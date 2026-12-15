@@ -14,7 +14,7 @@ const DEFAULT_OPTIONS = [
 function SortSelect({ value, onChange, options = DEFAULT_OPTIONS, style }) {
   const { t } = useTranslation()
   return (
-    <select className="input" aria-label={t('sort.ariaLabel')} style={{ width: 'auto', fontSize: 12, padding: '4px 8px', minWidth: 100, ...style }}
+    <select className="input stock-select" aria-label={t('sort.ariaLabel')} style={{ minWidth: 100, ...style }}
       value={value} onChange={onChange}>
       {options.map(([optionValue, labelKey]) => (
         <option key={optionValue} value={optionValue}>{t(labelKey)}</option>

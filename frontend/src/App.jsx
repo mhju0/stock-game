@@ -184,17 +184,6 @@ function AppLayout() {
       <aside className="app-sidebar">
         <StockBrand className="sidebar-brand" />
 
-        {selectedSession && (
-          <NavLink to={selectedGameBase} className="sidebar-game-context">
-            <span className="sidebar-game-eyebrow">{t("games.currentGame")}</span>
-            <strong>{selectedSession.title || t("games.cardTitle")}</strong>
-            <span className="sidebar-game-status">
-              <span className={`status-dot ${selectedSession.status === "active" ? "status-dot-active" : ""}`} />
-              {t(sessionStatusLabelKey(selectedSession))}
-            </span>
-          </NavLink>
-        )}
-
         <nav className="sidebar-nav" aria-label={t("common.mainNavigation")}>
           <div className="sidebar-section">
             <div className="sidebar-label">{t("nav.primary")}</div>
@@ -215,6 +204,17 @@ function AppLayout() {
             ))}
           </div>
         </nav>
+
+        {selectedSession && (
+          <NavLink to={selectedGameBase} className="sidebar-game-context">
+            <span className="sidebar-game-eyebrow">{t("games.currentGame")}</span>
+            <strong>{selectedSession.title || t("games.cardTitle")}</strong>
+            <span className="sidebar-game-status">
+              <span className={`status-dot ${selectedSession.status === "active" ? "status-dot-active" : ""}`} />
+              {t(sessionStatusLabelKey(selectedSession))}
+            </span>
+          </NavLink>
+        )}
 
         <div className="sidebar-actions">
           <div className="sidebar-preferences">

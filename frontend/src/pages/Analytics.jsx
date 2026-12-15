@@ -401,9 +401,9 @@ function Analytics() {
 
       {byStock.length > 0 && (
         <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <div className="stock-controls">
             <div className="card-title" style={{ marginBottom: 0 }}>{t('analytics.byStock')} ({byStock.length})</div>
-            <div style={{ display: 'flex', gap: 4 }}>
+            <div className="stock-filters">
               <button className={`btn segmented-button ${stockView === 'grid' ? 'segmented-button-selected' : ''}`} onClick={() => setStockView('grid')} style={{
                 fontSize: 12, padding: '4px 10px',
               }}>{t('analytics.grid')}</button>
@@ -418,7 +418,7 @@ function Analytics() {
           {stockView === 'grid' ? (
             <div style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 200px), 1fr))',
               gap: 10,
             }}>
               {sortedStocks.map(s => {
@@ -433,7 +433,6 @@ function Analytics() {
                     type="button"
                     className="interactive-card-button"
                     onClick={() => setTradeTicker(s.ticker)}
-                    aria-label={`${name}, ${s.unrealized_pnl_pct}%, ${formatMoney(s.unrealized_pnl, s.currency)}. ${t(tradeDisabledReason ? 'stock.viewDetails' : 'stock.openTrade')}`}
                     style={{
                     background: 'var(--bg-secondary)', borderRadius: 14, padding: 16,
                     cursor: 'pointer', transition: 'transform 0.1s',
@@ -465,6 +464,7 @@ function Analytics() {
                     <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 6, display: 'flex', justifyContent: 'space-between' }}>
                       <span>{s.sector && <>{s.sector} · </>}{s.market}</span>
                     </div>
+                    <span className="sr-only">{t(tradeDisabledReason ? 'stock.viewDetails' : 'stock.openTrade')}</span>
                   </button>
                 )
               })}
@@ -481,9 +481,8 @@ function Analytics() {
                   <button
                     key={s.ticker}
                     type="button"
-                    className="interactive-row"
+                    className="interactive-row stock-value-row"
                     onClick={() => setTradeTicker(s.ticker)}
-                    aria-label={`${name}, ${s.unrealized_pnl_pct}%, ${formatMoney(s.unrealized_pnl, s.currency)}. ${t(tradeDisabledReason ? 'stock.viewDetails' : 'stock.openTrade')}`}
                     style={{
                     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                     padding: '14px 0', borderBottom: '1px solid var(--border-light)',
@@ -510,6 +509,7 @@ function Analytics() {
                         {isPositive ? '+' : ''}{s.unrealized_pnl_pct}% ({isPositive ? '+' : ''}{fmt(s.unrealized_pnl)})
                       </div>
                     </div>
+                    <span className="sr-only">{t(tradeDisabledReason ? 'stock.viewDetails' : 'stock.openTrade')}</span>
                   </button>
                 )
               })}

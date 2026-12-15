@@ -93,7 +93,7 @@ html:has(.entry-shell) { scroll-padding: 1rem 0; }
 .entry-split .tm-heading h1 { max-width: 15ch; }
 .entry-main .tm-heading p { max-width: 40ch; font-size: 1.125rem; }
 .entry-main .tm-text-button { padding-inline: 0; }
-.entry-playable > .tm-heading { margin-bottom: 1.5rem; }
+.entry-welcome .entry-start-title { font-size: 1.375rem; margin-bottom: .875rem; }
 
 .entry-card {
   min-width: 0;
@@ -104,7 +104,6 @@ html:has(.entry-shell) { scroll-padding: 1rem 0; }
 }
 
 .entry-availability,
-.entry-resume,
 .auth-form,
 .auth-field,
 .auth-demo-note {
@@ -114,34 +113,20 @@ html:has(.entry-shell) { scroll-padding: 1rem 0; }
 
 .entry-availability h2 { font-size: 1.25rem; }
 .entry-availability p { color: var(--tm-muted); }
-.entry-resume {
-  margin-top: .625rem;
-  border-top: 1px solid var(--tm-line);
-  padding-top: 1rem;
-  gap: .875rem;
-}
-
-.entry-playable .entry-links,
-.entry-nav {
+.entry-nav, .entry-nav > div {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: .125rem 1.25rem;
 }
 
-.entry-split .entry-links { display: contents; }
-.entry-split .entry-nav { grid-column: 1 / -1; }
-
-.entry-playable .entry-links,
-.entry-split .entry-nav {
-  border-top: 1px solid var(--tm-line);
-  padding-top: .5rem;
+.entry-nav {
+  margin-block: 1rem 1.5rem;
+  border-bottom: 1px solid var(--tm-line);
+  padding-bottom: 1rem;
 }
 
-.entry-playable .entry-links {
-  margin-top: clamp(1.5rem, 4vw, 3rem);
-}
-
-.entry-shell :is(.entry-nav a, a.entry-nav-link) {
+.entry-shell .entry-nav a:not(.tm-button) {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
@@ -153,7 +138,7 @@ html:has(.entry-shell) { scroll-padding: 1rem 0; }
   text-underline-offset: .15em;
 }
 
-.entry-shell :is(.entry-nav a, a.entry-nav-link):hover { color: var(--tm-ink); background: transparent; }
+.entry-shell .entry-nav a:not(.tm-button):hover { color: var(--tm-ink); background: transparent; }
 
 .entry-shell .tm-start-grid { gap: 1rem; }
 .entry-shell .tm-choice {

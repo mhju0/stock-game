@@ -5,6 +5,7 @@ import { useTransactionsQuery } from '../query/queries'
 import { getStockName } from '../utils/stockNames'
 import { formatMoney, formatDateTime } from '../utils/formatters'
 import { gamePath } from '../sessionRoutes'
+import GroupedAmount from '../components/GroupedAmount'
 
 
 function Transactions() {
@@ -58,7 +59,7 @@ function Transactions() {
       <div>
         {transactionsHeader}
         <div className="empty-state">
-          <h2 style={{ fontSize: 20, color: 'var(--text-primary)', marginBottom: 8 }}>
+          <h2 style={{ fontSize: '1.25rem', color: 'var(--text-primary)', marginBottom: 8 }}>
             {t('transactions.emptyTitle')}
           </h2>
           <p style={{ marginBottom: 18 }}>{t('transactions.emptyBody')}</p>
@@ -81,7 +82,7 @@ function Transactions() {
             className={`btn segmented-button ${filter === f.key ? 'segmented-button-selected' : ''}`}
             onClick={() => setFilter(f.key)}
             style={{
-              fontSize: 13, padding: '6px 14px',
+              fontSize: '0.8125rem', padding: '6px 14px',
             }}
           >
             {f.label}
@@ -109,9 +110,9 @@ function Transactions() {
             <div key={tx.id} className="transaction-row">
               <div className="transaction-main">
                 <span style={{
-                  padding: '4px 10px', borderRadius: 6, fontSize: 12,
+                  padding: '4px 10px', borderRadius: 6, fontSize: '0.75rem',
                   fontWeight: 600, background: typeBg, color: typeColor,
-                  minWidth: 40, textAlign: 'center', whiteSpace: 'nowrap', flexShrink: 0,
+                  minWidth: 40, textAlign: 'center', maxWidth: '100%',
                 }}>
                   {typeLabel}
                 </span>
@@ -130,16 +131,16 @@ function Transactions() {
                       : formatMoney(Number(convertedAmt), 'USD')
                     return (
                       <>
-                        <strong style={{ fontSize: 15 }}>{fromAmt} → {toAmt}</strong>
-                        <div className="row-meta" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                        <strong style={{ fontSize: '0.9375rem' }}><GroupedAmount>{fromAmt}</GroupedAmount> → <GroupedAmount>{toAmt}</GroupedAmount></strong>
+                        <div className="row-meta" style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                           ₩{Number(tx.price).toLocaleString()} / $1
                         </div>
                       </>
                     )
                   })() : (
                     <>
-                      <strong style={{ fontSize: 15 }}>{stockName}</strong>
-                      <div className="row-meta" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                      <strong style={{ fontSize: '0.9375rem' }}>{stockName}</strong>
+                      <div className="row-meta" style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                         {tx.quantity} × {fmt(tx.price)}
                       </div>
                     </>
@@ -148,13 +149,13 @@ function Transactions() {
               </div>
               <div className="transaction-meta">
                 {tx.transaction_type === 'EXCHANGE' ? (
-                  <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{t('exchange.title')}</div>
+                  <div style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>{t('exchange.title')}</div>
                 ) : (
-                  <div style={{ fontSize: 15, fontWeight: 600 }}>{fmt(tx.total_amount)}</div>
+                  <div style={{ fontSize: '0.9375rem', fontWeight: 600 }}><GroupedAmount>{fmt(tx.total_amount)}</GroupedAmount></div>
                 )}
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{date}</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{date}</div>
                 {tx.transaction_type === 'SELL' && tx.realized_pnl !== 0 && (
-                  <div style={{ fontSize: 12, color: Number.isFinite(tx.realized_pnl) ? tx.realized_pnl > 0 ? 'var(--positive)' : 'var(--negative)' : undefined }}>
+                  <div style={{ fontSize: '0.75rem', color: Number.isFinite(tx.realized_pnl) ? tx.realized_pnl > 0 ? 'var(--positive)' : 'var(--negative)' : undefined }}>
                     {Number.isFinite(tx.realized_pnl) ? `${tx.realized_pnl > 0 ? '+' : ''}${fmt(tx.realized_pnl)}` : t('common.unavailable')}
                   </div>
                 )}

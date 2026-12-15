@@ -258,6 +258,90 @@ test.beforeEach(async ({ page }) => {
   await installApiFixture(page)
 })
 
+test('session detail does not move desktop navigation', async ({ page }) => {
+  await seedAuthenticatedUser(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  let release
+  const pending = new Promise(resolve => { release = resolve })
+  await page.route('**/game/sessions/101', async route => {
+    await pending
+    await route.fulfill({ json: { session: { ...activeSession, title: 'LongStrategy'.repeat(6) } } })
+  })
+  try {
+    await page.goto('/games/101')
+    const links = page.locator('.sidebar-nav a')
+    await links.first().waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    const positions = () => links.evaluateAll(nodes => nodes.map(el => el.getBoundingClientRect().top))
+    const before = await positions()
+    release()
+    await expect(page.locator('.sidebar-game-context')).toContainText('LongStrategy')
+    expect(await positions()).toEqual(before)
+  } finally {
+    release()
+  }
+})
+
+test('long Korean names keep saved prices, results and controls inside their cards', async ({ page }) => {
+  await seedAuthenticatedUser(page, 'test-user', { lang: 'ko', theme: 'light' })
+  await page.setViewportSize({ width: 320, height: 720 })
+  const name = '한국글로벌차세대반도체산업액티브증권상장지수투자신탁 International Semiconductor Equipment Holdings Limited'
+  const stock = { ...appleHolding, name, price: 185 }
+  await page.route('**/watchlist/', route => route.fulfill({ json: [stock] }))
+  await page.route('**/game/sessions/101/portfolio/holdings', route => route.fulfill({ json: [stock] }))
+  await page.route('**/game/sessions/202/result', route => route.fulfill({ json: {
+    ...archivedSession, title: '장기분산투자전략'.repeat(10), result_data_available: true,
+    final_holdings: [stock], realized_pnl: { by_currency: {} },
+  } }))
+  for (const [path, selector] of [
+    ['101/watchlist', '.watchlist-row-main'], ['101/dashboard', '.holding-row'],
+    ['202', '.stock-value-row'], ['101/analytics', '.stock-controls'],
+  ]) {
+    await page.goto('/games/' + path)
+    await page.addStyleTag({ content: 'html{font-size:200% !important}' })
+    const row = page.locator(selector).first()
+    await expect(row).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    expect(await row.evaluate(el => {
+      const card = el.closest('.card')
+      return card.scrollWidth <= card.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth
+    }), path).toBe(true)
+    if (selector !== '.stock-controls') await expect(row).toContainText(name)
+  }
+})
+
+test('stock controls, tickers and money reflow at 320px with enlarged text', async ({ page }) => {
+  await seedAuthenticatedUser(page)
+  await page.setViewportSize({ width: 320, height: 720 })
+  const enlarge = () => page.addStyleTag({ content: 'html{font-size:200% !important}' })
+  for (const section of ['watchlist', 'market', 'analytics']) {
+    await page.goto('/games/101/' + section)
+    await enlarge()
+    const stock = page.getByRole('button', { name: /Apple.*AAPL/ })
+    await expect(stock).toBeVisible()
+    if (section === 'analytics') {
+      const select = page.locator('.stock-controls select')
+      expect(await select.evaluate(el => {
+        const rect = el.getBoundingClientRect()
+        const parent = el.closest('.card').getBoundingClientRect()
+        return rect.left >= parent.left + 2 && rect.right <= parent.right - 2
+      })).toBe(true)
+      await select.selectOption('name_asc')
+      await page.getByRole('button', { name: 'Grid', exact: true }).click()
+      await expect(page.locator('.interactive-card-button')).toHaveAccessibleName(/Apple.*AAPL/)
+    }
+  }
+  for (const [section, selector] of [['exchange', '.exchange-workbench input'], ['transactions', '.transaction-meta > div']]) {
+    await page.goto('/games/101/' + section)
+    const target = page.locator(selector).first()
+    const size = () => target.evaluate(el => parseFloat(getComputedStyle(el).fontSize))
+    const normal = await size()
+    await enlarge()
+    expect(await size()).toBe(normal * 2)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+})
+
 test('completes the core trading review flow', async ({ page }, testInfo) => {
   await seedAuthenticatedUser(page)
   await page.setViewportSize({ width: 1440, height: 900 })
