@@ -1,6 +1,4 @@
-import gc
 import logging
-import time
 
 from app.services import market_data_provider
 from app.services.stock_service import US_STOCK_NAMES_EN
@@ -95,26 +93,7 @@ def _format_top_30(
     return stocks[:30]
 
 
-def refresh_cache(market: str):
-    try:
-        candidates, _ = _market_inputs(market)
-        closes = market_data_provider.refresh_market_closes(market, candidates)
-        if closes:
-            logger.info("Top 30 %s cache refreshed: %d stocks", market, len(_format_top_30(market, closes)))
-    except Exception as exc:
-        logger.warning("Cache refresh error for %s: %s", market, exc)
-
-
 def get_top_30(market: str) -> list:
     candidates, _ = _market_inputs(market)
     closes = market_data_provider.get_market_closes(market, candidates)
     return _format_top_30(market, closes)
-
-
-def schedule_refresh():
-    refresh_cache("US")
-    time.sleep(2)
-    refresh_cache("KR")
-    # Sweep the pandas frames the batch downloads left behind. Background-only
-    # (never on the request path) so it costs no request latency.
-    gc.collect()

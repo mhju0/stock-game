@@ -5,7 +5,6 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import asyncio
 import fcntl
-import threading
 import time
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -29,7 +28,6 @@ from app.routes.historical_games import router as historical_games_router
 from app.routes.users import router as users_router
 from app.routes.stocks import router as stocks_router
 from app.services.market_data_provider import ExchangeRateUnavailable
-from app.services.market_service import schedule_refresh
 from app.services.snapshot_service import run_snapshot_batch
 from app.services.seed_service import load_market_anchor, seed_demo
 
@@ -106,13 +104,6 @@ async def snapshot_loop():
             logger.exception("Snapshot batch failed; retrying on the next scheduled run")
 
 
-async def market_refresh_loop():
-    while True:
-        await asyncio.sleep(6 * 3600)
-        thread = threading.Thread(target=schedule_refresh)
-        thread.start()
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     quote_deadline = time.monotonic() + STARTUP_QUOTE_DEADLINE_SECONDS
@@ -146,19 +137,12 @@ async def lifespan(app: FastAPI):
             _lock_fd.close()
             _lock_fd = None
 
-    if is_scheduler:
-        thread = threading.Thread(target=schedule_refresh)
-        thread.start()
-
     snapshot_task = asyncio.create_task(snapshot_loop()) if is_scheduler else None
-    refresh_task = asyncio.create_task(market_refresh_loop()) if is_scheduler else None
 
     yield
 
     if snapshot_task:
         snapshot_task.cancel()
-    if refresh_task:
-        refresh_task.cancel()
     if _lock_fd:
         fcntl.flock(_lock_fd, fcntl.LOCK_UN)
         _lock_fd.close()
