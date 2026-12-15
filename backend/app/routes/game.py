@@ -13,6 +13,7 @@ from app.services.benchmark_service import get_benchmark_data
 from app.services.exchange_service import get_exchange_rate
 from app.services.market_data_provider import ExchangeRateUnavailable
 from app.services.game_session_service import (
+    as_aware_utc,
     ensure_session_cash_initialized,
     get_active_sessions,
     get_current_session,
@@ -23,7 +24,9 @@ from app.services.game_session_service import (
 from app.services.public_rate_limit import enforce_market_data_rate_limit, enforce_session_create_rate_limit
 from app.services.portfolio_compatibility import (
     ensure_session_cash_for_read,
+    holdings_query,
     session_starting_value_krw,
+    transactions_query,
 )
 from app.services.valuation_service import (
     compute_session_total_value_krw,
@@ -43,33 +46,9 @@ router = APIRouter(prefix="/game", tags=["game"])
 MAX_ACTIVE_SESSIONS = 20
 
 
-def _as_aware_utc(value: datetime | None) -> datetime | None:
-    if value is None:
-        return None
-    if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
-
-
 def _iso(value: datetime | None) -> str | None:
-    aware = _as_aware_utc(value)
+    aware = as_aware_utc(value)
     return aware.isoformat() if aware else None
-
-
-def _session_holdings(db: Session, user_id: int, session_id: int) -> list[Holding]:
-    return (
-        db.query(Holding)
-        .filter(Holding.user_id == user_id, Holding.game_session_id == session_id)
-        .all()
-    )
-
-
-def _session_transactions(db: Session, user_id: int, session_id: int) -> list[Transaction]:
-    return (
-        db.query(Transaction)
-        .filter(Transaction.user_id == user_id, Transaction.game_session_id == session_id)
-        .all()
-    )
 
 
 def _session_snapshot_scope(user_id: int, session_id: int):
@@ -272,8 +251,8 @@ def _serialize_sessions(db: Session, user: User, sessions: list[GameSession]) ->
         starting_value = session_starting_value_krw(session, rate) if available else None
         last_snapshot = last_snapshots.get(session.id)
         latest_snapshot_at = last_snapshot.created_at if last_snapshot else None
-        start_date = _as_aware_utc(session.start_date)
-        end_date = _as_aware_utc(session.end_date)
+        start_date = as_aware_utc(session.start_date)
+        end_date = as_aware_utc(session.end_date)
         last_updated = (
             latest_snapshot_at
             if latest_snapshot_at
@@ -326,8 +305,8 @@ def _serialize_sessions(db: Session, user: User, sessions: list[GameSession]) ->
 def _build_session_status(db: Session, user: User, session: GameSession) -> dict:
     ensure_session_cash_for_read(db, session, user)
     now = datetime.now(timezone.utc)
-    start_date = _as_aware_utc(session.start_date)
-    end_date = _as_aware_utc(session.end_date)
+    start_date = as_aware_utc(session.start_date)
+    end_date = as_aware_utc(session.end_date)
     remaining = (end_date - now).total_seconds() if end_date else 0
     days_remaining = max(0, remaining / 86400)
     days_elapsed = (
@@ -335,7 +314,7 @@ def _build_session_status(db: Session, user: User, session: GameSession) -> dict
         if start_date
         else session.duration_days - days_remaining
     )
-    holdings = _session_holdings(db, user.id, session.id)
+    holdings = holdings_query(db, user.id, session.id).all()
     rate = _optional_exchange_rate() if _needs_fx(session, holdings) else None
     current_value = _session_current_value_krw(session, holdings, rate)
     starting_value = session_starting_value_krw(session, rate) if current_value is not None else None
@@ -368,7 +347,7 @@ def _build_session_status(db: Session, user: User, session: GameSession) -> dict
 def _build_session_summary(db: Session, user: User, session: GameSession) -> dict:
     ensure_session_cash_for_read(db, session, user)
     user_id = user.id
-    holdings = _session_holdings(db, user_id, session.id)
+    holdings = holdings_query(db, user_id, session.id).all()
     rate = _optional_exchange_rate() if _needs_fx(session, holdings) else None
     tickers = [h.ticker for h in holdings]
     prices = get_prices_for_tickers(tickers)
@@ -379,7 +358,7 @@ def _build_session_summary(db: Session, user: User, session: GameSession) -> dic
     total_return = current_value - starting_value if current_value is not None and starting_value is not None else None
     total_return_pct = ((total_return / starting_value) * 100 if starting_value else 0) if total_return is not None else None
 
-    all_transactions = _session_transactions(db, user_id, session.id)
+    all_transactions = transactions_query(db, user_id, session.id).all()
     buys = [t for t in all_transactions if t.transaction_type == "BUY"]
     sells = [t for t in all_transactions if t.transaction_type == "SELL"]
     exchanges = [t for t in all_transactions if t.transaction_type == "EXCHANGE"]
@@ -413,8 +392,8 @@ def _build_session_summary(db: Session, user: User, session: GameSession) -> dic
         peak_value = trough_value = starting_value
 
     now = datetime.now(timezone.utc)
-    start_date = _as_aware_utc(session.start_date)
-    end_date = _as_aware_utc(session.end_date)
+    start_date = as_aware_utc(session.start_date)
+    end_date = as_aware_utc(session.end_date)
     days_elapsed = (now - start_date).total_seconds() / 86400 if start_date else 0
     lifecycle_state = resolve_session_lifecycle_state(session, now)
 
@@ -457,12 +436,12 @@ def _build_session_result(db: Session, user: User, session: GameSession) -> dict
     user_id = user.id
     now = datetime.now(timezone.utc)
     effective_status = resolve_session_lifecycle_state(session, now)
-    start_date = _as_aware_utc(session.start_date)
-    end_date = _as_aware_utc(session.end_date)
+    start_date = as_aware_utc(session.start_date)
+    end_date = as_aware_utc(session.end_date)
     snapshot_count, peak_value, trough_value = _snapshot_extremes(db, user_id, session.id)
     first_snapshot, last_snapshot = _boundary_snapshots(db, user_id, session.id) if snapshot_count else (None, None)
-    holdings = _session_holdings(db, user_id, session.id)
-    transactions = _session_transactions(db, user_id, session.id)
+    holdings = holdings_query(db, user_id, session.id).all()
+    transactions = transactions_query(db, user_id, session.id).all()
 
     has_activity = bool(holdings or transactions)
     needs_cash_fx = session.final_value_krw is None and not has_activity and session.cash_usd
