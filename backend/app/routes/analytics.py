@@ -218,6 +218,16 @@ def _by_sector_response(holdings: list[Holding]) -> list[dict]:
     return results
 
 
+def _sell_transactions(db: Session, user_id: int, game_session_id: int | None) -> list[Transaction]:
+    """Realized profit only reads sells, so buys and exchanges stay in the database."""
+    return (
+        transactions_query(db, user_id, game_session_id)
+        .filter(Transaction.transaction_type == "SELL")
+        .order_by(Transaction.created_at.desc())
+        .all()
+    )
+
+
 def _realized_response(transactions: list[Transaction]) -> dict:
     return summarize_realized([t for t in transactions if t.transaction_type == "SELL"])
 
@@ -290,8 +300,7 @@ def session_performance_by_stock(
 ):
     session = get_owned_session(db, current_user, session_id)
     holdings = holdings_query(db, current_user.id, session.id).all()
-    transactions = transactions_query(db, current_user.id, session.id).all()
-    return _by_stock_response(holdings, transactions)
+    return _by_stock_response(holdings, _sell_transactions(db, current_user.id, session.id))
 
 
 @router.get("/analytics/by-stock")
@@ -307,8 +316,7 @@ def performance_by_stock(
         (Holding, Transaction),
     )
     holdings = holdings_query(db, current_user.id, game_session_id).all()
-    transactions = transactions_query(db, current_user.id, game_session_id).all()
-    return _by_stock_response(holdings, transactions)
+    return _by_stock_response(holdings, _sell_transactions(db, current_user.id, game_session_id))
 
 
 @router.get("/game/sessions/{session_id}/analytics/by-sector")
@@ -345,12 +353,7 @@ def session_realized_performance(
     current_user: User = Depends(get_current_user),
 ):
     session = get_owned_session(db, current_user, session_id)
-    transactions = (
-        transactions_query(db, current_user.id, session.id)
-        .order_by(Transaction.created_at.desc())
-        .all()
-    )
-    return _realized_response(transactions)
+    return _realized_response(_sell_transactions(db, current_user.id, session.id))
 
 
 @router.get("/analytics/realized")
@@ -365,9 +368,4 @@ def realized_performance(
         session,
         (Transaction,),
     )
-    transactions = (
-        transactions_query(db, current_user.id, game_session_id)
-        .order_by(Transaction.created_at.desc())
-        .all()
-    )
-    return _realized_response(transactions)
+    return _realized_response(_sell_transactions(db, current_user.id, game_session_id))
