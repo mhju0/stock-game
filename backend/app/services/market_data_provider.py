@@ -50,6 +50,13 @@ _market_cache: dict[str, dict[str, Any]] = {
     "KR": {"data": {}, "timestamp": 0, "session_date": None},
 }
 
+# Chart and benchmark series are public and were fetched on every request. Rows
+# are larger than a quote, so this cache is short-lived and much smaller. Only
+# series with data are kept; a failed or empty fetch is always retried.
+HISTORY_CACHE_TTL = 60
+MAX_HISTORY_CACHE_KEYS = 64
+_history_cache: dict[tuple, dict[str, Any]] = {}
+
 _yf_semaphore = threading.Semaphore(4)
 _cache_store_lock = threading.Lock()
 
@@ -65,7 +72,7 @@ def _is_fresh(entry: dict, now: float, ttl: float) -> bool:
     return now - entry["ts"] < effective_ttl
 
 
-def _store(cache: dict, key: str, value: Any, now: float) -> Any:
+def _store(cache: dict, key, value: Any, now: float) -> Any:
     # Plain dicts preserve insertion order, so the first key is the oldest.
     with _cache_store_lock:
         if cache is _price_cache and value is None:
@@ -73,10 +80,23 @@ def _store(cache: dict, key: str, value: Any, now: float) -> Any:
             current = cache.get(key)
             if current and current["value"] is not None and _is_fresh(current, time.time(), PRICE_CACHE_TTL):
                 return current["value"]
-        while len(cache) >= MAX_CACHE_KEYS:
+        limit = MAX_HISTORY_CACHE_KEYS if cache is _history_cache else MAX_CACHE_KEYS
+        while len(cache) >= limit:
             cache.pop(next(iter(cache)))
         cache[key] = {"value": value, "ts": now}
     return value
+
+
+def _cached_series(key: tuple, fetch) -> list:
+    """Serve a non-empty history series from the short cache, else fetch it."""
+    now = time.time()
+    cached = _history_cache.get(key)
+    if cached and now - cached["ts"] < HISTORY_CACHE_TTL:
+        return list(cached["value"])
+    series = fetch()
+    if series:
+        _store(_history_cache, key, series, now)
+    return list(series)
 
 
 def search_equities(query: str) -> list[dict]:
@@ -147,10 +167,19 @@ def get_ticker_metadata(ticker: str) -> dict | None:
     return _store(_metadata_cache, ticker, None, now)
 
 
+CHART_PERIODS = {"1d": "1d", "1w": "5d", "1mo": "1mo", "3mo": "3mo", "1y": "1y"}
+
+
 def get_stock_history(ticker: str, period: str = "1mo") -> list[dict]:
     """Return normalized OHLCV rows for the stock chart endpoint."""
-    valid_periods = {"1d": "1d", "1w": "5d", "1mo": "1mo", "3mo": "3mo", "1y": "1y"}
-    yf_period = valid_periods.get(period, "1mo")
+    if period not in CHART_PERIODS:
+        period = "1mo"
+    rows = _cached_series(("chart", ticker, period), lambda: _fetch_stock_history(ticker, period))
+    return [row.copy() for row in rows]
+
+
+def _fetch_stock_history(ticker: str, period: str) -> list[dict]:
+    yf_period = CHART_PERIODS[period]
     try:
         history_kwargs = {"period": yf_period}
         if period == "1d":
@@ -400,6 +429,10 @@ def get_market_closes(market: str, candidates: list[str]) -> dict[str, tuple[flo
 
 def get_close_history(symbol: str, start: str) -> list[tuple[Any, float]]:
     """Return dated closes for benchmark calculations."""
+    return _cached_series(("closes", symbol, start), lambda: _fetch_close_history(symbol, start))
+
+
+def _fetch_close_history(symbol: str, start: str) -> list[tuple[Any, float]]:
     try:
         data = yf.Ticker(symbol).history(start=start)
         if data.empty:
