@@ -21,4 +21,12 @@ describe('deployed frontend security headers', () => {
     expect(policy).toContain("object-src 'none'")
     expect(policy).toContain("frame-ancestors 'none'")
   })
+
+  it('denies device and payment features the app never uses', () => {
+    const policy = deployedHeaders().find((header) => header.key === 'Permissions-Policy')?.value
+
+    for (const feature of ['camera', 'microphone', 'geolocation', 'payment', 'usb']) {
+      expect(policy).toContain(`${feature}=()`)
+    }
+  })
 })
