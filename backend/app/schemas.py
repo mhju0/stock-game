@@ -12,6 +12,11 @@ TICKER_PATTERN = r"^[A-Za-z0-9.\-]{1,12}$"
 TickerPath = Annotated[str, Path(pattern=TICKER_PATTERN)]
 TickerQuery = Annotated[str, Query(pattern=TICKER_PATTERN)]
 
+# Search takes free text (company names in Korean or English), so it has no
+# pattern, but the whole string is forwarded to the provider on every call.
+MAX_SEARCH_QUERY_LENGTH = 64
+SearchQueryPath = Annotated[str, Path(min_length=1, max_length=MAX_SEARCH_QUERY_LENGTH)]
+
 # Python integers are unbounded, so a floor alone lets a caller send a value with
 # hundreds of digits; multiplying that by a float price raises OverflowError in
 # the handler. Set far above any share count a real portfolio could hold.

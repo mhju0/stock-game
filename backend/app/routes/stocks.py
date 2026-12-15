@@ -1,7 +1,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from app.schemas import TickerPath
+from app.schemas import SearchQueryPath, TickerPath
 from app.services.public_rate_limit import enforce_market_data_rate_limit
 from app.services.stock_service import get_stock_history, get_stock_info, search_stocks
 from app.services.exchange_service import get_exchange_rate
@@ -18,7 +18,7 @@ router = APIRouter(
 # IMPORTANT: /stock/search must come BEFORE /stock/{ticker}
 # otherwise FastAPI matches "search" as a ticker
 @router.get("/stock/search/{query}")
-def stock_search(query: str):
+def stock_search(query: SearchQueryPath):
     return search_stocks(query)
 
 
