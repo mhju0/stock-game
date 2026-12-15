@@ -1,4 +1,5 @@
 import secrets
+import unicodedata
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, field_validator
@@ -7,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import User
 from app.auth import DEMO_USERNAME, create_access_token, hash_password, is_demo_owner, verify_password
+from app.schemas import NO_NUL_PATTERN
 from app.services.auth_rate_limit import (
     LOGIN_GLOBAL_LIMIT,
     LOGIN_IDENTITY_LIMIT,
@@ -29,9 +31,29 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 PLACEHOLDER_PASSWORD_HASH = hash_password(secrets.token_urlsafe(32))
 
 
+def _reserved_name_key(username: str) -> str:
+    """Fold case, width and surrounding space, so " Demo" and "ｄｅｍｏ" read as "demo"."""
+    return unicodedata.normalize("NFKC", username).strip().casefold()
+
+
 class RegisterRequest(BaseModel):
     username: str = Field(min_length=3, max_length=50)
     password: str = Field(min_length=8, max_length=72)
+
+    @field_validator("username")
+    @classmethod
+    def validate_username_characters(cls, value: str) -> str:
+        """Refuse names that look identical to another name on screen.
+
+        Applies to new accounts only; login accepts whatever was registered.
+        """
+        if value != value.strip():
+            raise ValueError("Username cannot start or end with a space")
+        # C*: control, format (zero-width, direction overrides), unassigned.
+        # Zl/Zp: line and paragraph separators.
+        if any(unicodedata.category(ch)[0] == "C" or unicodedata.category(ch) in ("Zl", "Zp") for ch in value):
+            raise ValueError("Username contains an invisible or control character")
+        return value
 
     @field_validator("password")
     @classmethod
@@ -46,7 +68,7 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    username: str = Field(min_length=1, max_length=50)
+    username: str = Field(min_length=1, max_length=50, pattern=NO_NUL_PATTERN)
     password: str = Field(min_length=1, max_length=72)
     manage_demo: bool = False
 
@@ -69,7 +91,7 @@ def register(body: RegisterRequest, request: Request, db: Session = Depends(get_
         global_limit=REGISTER_GLOBAL_LIMIT,
         window_seconds=REGISTER_WINDOW_SECONDS,
     )
-    if body.username.casefold() == DEMO_USERNAME or db.query(User).filter(User.username == body.username).first():
+    if _reserved_name_key(body.username) == DEMO_USERNAME or db.query(User).filter(User.username == body.username).first():
         raise HTTPException(status_code=409, detail="Username already taken")
     user = User(username=body.username, hashed_password=hash_password(body.password))
     db.add(user)
