@@ -72,20 +72,31 @@ def _session_transactions(db: Session, user_id: int, session_id: int) -> list[Tr
     )
 
 
-def _session_snapshots(
-    db: Session,
-    user_id: int,
-    session_id: int,
-) -> list[PortfolioSnapshot]:
+def _session_snapshot_scope(user_id: int, session_id: int):
     return (
-        db.query(PortfolioSnapshot)
-        .filter(
-            PortfolioSnapshot.user_id == user_id,
-            PortfolioSnapshot.game_session_id == session_id,
-        )
-        .order_by(PortfolioSnapshot.created_at.asc(), PortfolioSnapshot.id.asc())
-        .all()
+        PortfolioSnapshot.user_id == user_id,
+        PortfolioSnapshot.game_session_id == session_id,
     )
+
+
+def _snapshot_extremes(db: Session, user_id: int, session_id: int):
+    """Count, peak and trough of a session's saved values.
+
+    A long session holds tens of thousands of hourly snapshots, so the
+    database works these out instead of the rows being loaded.
+    """
+    return db.query(
+        func.count(PortfolioSnapshot.id),
+        func.max(PortfolioSnapshot.total_value_krw),
+        func.min(PortfolioSnapshot.total_value_krw),
+    ).filter(*_session_snapshot_scope(user_id, session_id)).one()
+
+
+def _boundary_snapshots(db: Session, user_id: int, session_id: int):
+    scoped = db.query(PortfolioSnapshot).filter(*_session_snapshot_scope(user_id, session_id))
+    first = scoped.order_by(PortfolioSnapshot.created_at.asc(), PortfolioSnapshot.id.asc()).first()
+    last = scoped.order_by(PortfolioSnapshot.created_at.desc(), PortfolioSnapshot.id.desc()).first()
+    return first, last
 
 
 def _optional_exchange_rate() -> float | None:
@@ -397,15 +408,9 @@ def _build_session_summary(db: Session, user: User, session: GameSession) -> dic
         sector = resolved_sector(info, h.sector)
         sectors[sector] = sectors.get(sector, 0) + value
 
-    snapshots = _session_snapshots(db, user_id, session.id)
-    peak_value = max(
-        (s.total_value_krw for s in snapshots),
-        default=starting_value,
-    )
-    trough_value = min(
-        (s.total_value_krw for s in snapshots),
-        default=starting_value,
-    )
+    snapshot_count, peak_value, trough_value = _snapshot_extremes(db, user_id, session.id)
+    if not snapshot_count:
+        peak_value = trough_value = starting_value
 
     now = datetime.now(timezone.utc)
     start_date = _as_aware_utc(session.start_date)
@@ -454,12 +459,11 @@ def _build_session_result(db: Session, user: User, session: GameSession) -> dict
     effective_status = resolve_session_lifecycle_state(session, now)
     start_date = _as_aware_utc(session.start_date)
     end_date = _as_aware_utc(session.end_date)
-    snapshots = _session_snapshots(db, user_id, session.id)
+    snapshot_count, peak_value, trough_value = _snapshot_extremes(db, user_id, session.id)
+    first_snapshot, last_snapshot = _boundary_snapshots(db, user_id, session.id) if snapshot_count else (None, None)
     holdings = _session_holdings(db, user_id, session.id)
     transactions = _session_transactions(db, user_id, session.id)
 
-    first_snapshot = snapshots[0] if snapshots else None
-    last_snapshot = snapshots[-1] if snapshots else None
     has_activity = bool(holdings or transactions)
     needs_cash_fx = session.final_value_krw is None and not has_activity and session.cash_usd
     start_rate = None
@@ -530,9 +534,6 @@ def _build_session_result(db: Session, user: User, session: GameSession) -> dict
     elif sells:
         stock_result_reason = "missing_sell_realized_pnl" if not realized_available else "mixed_realized_pnl_currencies"
 
-    peak_value = max((snapshot.total_value_krw for snapshot in snapshots), default=None)
-    trough_value = min((snapshot.total_value_krw for snapshot in snapshots), default=None)
-
     final_cash_krw = last_snapshot.cash_krw if last_snapshot else (session.cash_krw or 0.0)
     final_cash_usd = last_snapshot.cash_usd if last_snapshot else (session.cash_usd or 0.0)
 
@@ -579,7 +580,7 @@ def _build_session_result(db: Session, user: User, session: GameSession) -> dict
         "best_stock": best_stock,
         "worst_stock": worst_stock,
         "stock_result_unavailable_reason": stock_result_reason,
-        "snapshot_count": len(snapshots),
+        "snapshot_count": snapshot_count,
         "peak_value_krw": round(peak_value, 2) if peak_value is not None else None,
         "trough_value_krw": round(trough_value, 2) if trough_value is not None else None,
         "result_data_available": ending_value is not None,
