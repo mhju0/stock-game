@@ -76,6 +76,19 @@ class HistoricalMarket:
         )
 
     def universe(self):
+        """Instruments tradable on this market's day.
+
+        Loaded once per market: the fields are frozen and every read is
+        bounded by the pinned row ids, so the answer cannot change. Callers
+        get their own row dicts.
+        """
+        rows = self.__dict__.get("_universe")
+        if rows is None:
+            rows = self._load_universe()
+            object.__setattr__(self, "_universe", rows)
+        return [row.copy() for row in rows]
+
+    def _load_universe(self):
         listings = self.known(
             instrument_tickers,
             instrument_tickers.c.provider == self.spec.listing_provider,
