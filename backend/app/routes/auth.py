@@ -3,6 +3,7 @@ import unicodedata
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -95,7 +96,12 @@ def register(body: RegisterRequest, request: Request, db: Session = Depends(get_
         raise HTTPException(status_code=409, detail="Username already taken")
     user = User(username=body.username, hashed_password=hash_password(body.password))
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Another request registered the same name between the check and the insert.
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Username already taken")
     db.refresh(user)
     token = create_access_token(user.id, user.username)
     return {"access_token": token, "token_type": "bearer", "user_id": user.id, "username": user.username}
