@@ -7,13 +7,14 @@ from app.services import market_data_provider
 logger = logging.getLogger(__name__)
 
 
-def get_benchmark_data(index: str, days: int = 90) -> list:
-    ticker_map = {
-        "SP500": "^GSPC",
-        "KOSPI": "^KS11",
-    }
+BENCHMARK_SYMBOLS = {
+    "SP500": "^GSPC",
+    "KOSPI": "^KS11",
+}
 
-    symbol = ticker_map.get(index.upper())
+
+def get_benchmark_data(index: str, days: int = 90) -> list:
+    symbol = BENCHMARK_SYMBOLS.get(index.upper())
     if not symbol:
         return []
 
