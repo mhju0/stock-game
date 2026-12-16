@@ -110,12 +110,38 @@ def _display_rate() -> float | None:
         return None
 
 
+def _account_snapshot_marks(scoped, now: datetime) -> tuple[dict[int, float | None], PortfolioSnapshot | None]:
+    """The saved values an account summary compares today's total with.
+
+    Returns the value 7, 30 and 365 days ago (the first snapshot on or after
+    that moment, else the newest one) and the newest snapshot from before
+    today (UTC), which only counts once a second snapshot exists. A long
+    session holds tens of thousands of hourly snapshots, so each of these is
+    found through the index instead of every row being loaded.
+    """
+    oldest_first = scoped.order_by(PortfolioSnapshot.created_at.asc(), PortfolioSnapshot.id.asc())
+    newest_first = scoped.order_by(PortfolioSnapshot.created_at.desc(), PortfolioSnapshot.id.desc())
+    latest = newest_first.first()
+    if latest is None:
+        return {7: None, 30: None, 365: None}, None
+
+    def value_at(days_ago: int) -> float:
+        first = oldest_first.filter(PortfolioSnapshot.created_at >= now - timedelta(days=days_ago)).first()
+        return (first or latest).total_value_krw
+
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    previous = newest_first.filter(PortfolioSnapshot.created_at < today).first()
+    if previous is not None and previous.id == latest.id and oldest_first.first().id == latest.id:
+        previous = None
+    return {days: value_at(days) for days in (7, 30, 365)}, previous
+
+
 def _build_account_response(
     *,
     cash_krw: float,
     cash_usd: float,
     holdings: list[Holding],
-    snapshots: list[PortfolioSnapshot],
+    snapshots,
     starting_value: float | None,
     rate: float | None,
     starting_date: datetime | None = None,
@@ -142,20 +168,6 @@ def _build_account_response(
         holdings_value_total_krw += holdings_value_usd * rate
         total_krw += (cash_usd + holdings_value_usd) * rate
 
-    def get_value_at(days_ago):
-        if not snapshots:
-            return None
-        cutoff = datetime.now(timezone.utc) - timedelta(days=days_ago)
-        for s in snapshots:
-            s_date = (
-                s.created_at.replace(tzinfo=timezone.utc)
-                if s.created_at.tzinfo is None
-                else s.created_at
-            )
-            if s_date >= cutoff:
-                return s.total_value_krw
-        return snapshots[-1].total_value_krw if snapshots else None
-
     def calc_change(past_value):
         if past_value is None or past_value == 0:
             return None
@@ -166,22 +178,8 @@ def _build_account_response(
             return None
         return round(total_krw - past_value, 2)
 
-    week_val = get_value_at(7)
-    month_val = get_value_at(30)
-    year_val = get_value_at(365)
-
-    prev_snapshot = None
-    if len(snapshots) >= 2:
-        today = datetime.now(timezone.utc).date()
-        for s in reversed(snapshots):
-            s_date = (
-                s.created_at.replace(tzinfo=timezone.utc)
-                if s.created_at.tzinfo is None
-                else s.created_at
-            )
-            if s_date.date() < today:
-                prev_snapshot = s
-                break
+    past_values, prev_snapshot = _account_snapshot_marks(snapshots, datetime.now(timezone.utc))
+    week_val, month_val, year_val = past_values[7], past_values[30], past_values[365]
     daily_prev = prev_snapshot.total_value_krw if prev_snapshot else starting_value
 
     response = {
@@ -241,9 +239,7 @@ def get_session_account(
     ensure_session_cash_for_read(db, session, current_user)
     rate = _display_rate()
     holdings = holdings_query(db, current_user.id, session.id).all()
-    snapshots = snapshots_query(db, current_user.id, session.id).order_by(
-        PortfolioSnapshot.created_at.asc()
-    ).all()
+    snapshots = snapshots_query(db, current_user.id, session.id)
     return _build_account_response(
         cash_krw=session.cash_krw or 0.0,
         cash_usd=session.cash_usd or 0.0,
@@ -269,11 +265,7 @@ def get_account(
         (Holding,),
     )
     holdings = holdings_query(db, user_id, game_session_id).all()
-    snapshots = (
-        snapshots_query(db, user_id, game_session_id)
-        .order_by(PortfolioSnapshot.created_at.asc())
-        .all()
-    )
+    snapshots = snapshots_query(db, user_id, game_session_id)
     rate = _display_rate()
 
     if session and game_session_id == session.id:
