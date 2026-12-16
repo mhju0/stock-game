@@ -1779,6 +1779,18 @@ p,
   margin-top: 6px;
 }
 
+.form-error-retry {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 12px 0;
+}
+
+.form-error-retry p {
+  margin: 0;
+}
+
 .form-error-block {
   background: var(--danger-bg);
   border: 1px solid var(--danger-border);
