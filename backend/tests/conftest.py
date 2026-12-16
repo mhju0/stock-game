@@ -90,7 +90,7 @@ def client(db_session):
          patch("app.services.trading_service.get_exchange_rate", return_value=MOCK_EXCHANGE_RATE), \
          patch("app.services.snapshot_service.get_exchange_rate", return_value=MOCK_EXCHANGE_RATE), \
          patch("app.routes.analytics.get_exchange_rate", return_value=MOCK_EXCHANGE_RATE), \
-         patch("app.routes.game.get_exchange_rate", return_value=MOCK_EXCHANGE_RATE), \
+         patch("app.services.session_report_service.get_exchange_rate", return_value=MOCK_EXCHANGE_RATE), \
          patch("app.routes.portfolio.get_exchange_rate", return_value=MOCK_EXCHANGE_RATE):
         yield TestClient(app, raise_server_exceptions=True)
 
