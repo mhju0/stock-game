@@ -190,7 +190,7 @@ function TradeModal({
   const isWholeQuantity = /^\d+$/.test(String(quantity));
   const fmt = (v) =>
     stock?.currency === "KRW"
-      ? `₩${Math.round(v).toLocaleString()}`
+      ? formatMoney(v, 'KRW')
       : formatMoney(v, 'USD');
   const availableCash = account && stock
     ? stock.currency === "KRW"
@@ -335,7 +335,7 @@ function TradeModal({
                 <div className="trade-context-label">{t("trade.availableCash")}</div>
                 <div className="trade-context-value">
                   {!Number.isFinite(availableCash) ? t('common.unavailable') : stock.currency === "KRW"
-                    ? `₩${Math.round(availableCash).toLocaleString()}`
+                    ? formatMoney(availableCash, 'KRW')
                     : formatMoney(availableCash, 'USD')}
                 </div>
               </div>

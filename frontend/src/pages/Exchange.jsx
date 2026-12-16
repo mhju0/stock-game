@@ -76,8 +76,8 @@ function Exchange() {
       })
       if (!data?.exchange || !data?.balance) return
       const ex = data.exchange
-      const fromFmt = ex.from === 'KRW' ? `₩${Math.round(ex.amount).toLocaleString()}` : formatMoney(Number(ex.amount), 'USD')
-      const toFmt = ex.to === 'KRW' ? `₩${Math.round(ex.converted).toLocaleString()}` : formatMoney(Number(ex.converted), 'USD')
+      const fromFmt = ex.from === 'KRW' ? formatMoney(ex.amount, 'KRW') : formatMoney(Number(ex.amount), 'USD')
+      const toFmt = ex.to === 'KRW' ? formatMoney(ex.converted, 'KRW') : formatMoney(Number(ex.converted), 'USD')
       setMessage(t('exchange.success', { from: fromFmt, to: toFmt }))
       setIsSuccess(true)
       setAmount('')
@@ -132,7 +132,7 @@ function Exchange() {
       <div className="metric-grid">
         <div className="metric-card">
           <div className="metric-label">{t('dashboard.cashKRW')}</div>
-          <div className="metric-value">₩{Math.round(account.balance_krw).toLocaleString()}</div>
+          <div className="metric-value">{formatMoney(account.balance_krw, 'KRW')}</div>
         </div>
         <div className="metric-card">
           <div className="metric-label">{t('dashboard.cashUSD')}</div>
@@ -184,7 +184,7 @@ function Exchange() {
           }}>
             <div style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>{t('exchange.convertedAmount')}</div>
             <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>
-              {toCurrency === 'USD' ? formatMoney(converted, 'USD') : `₩${Math.round(converted).toLocaleString()}`}
+              {toCurrency === 'USD' ? formatMoney(converted, 'USD') : formatMoney(converted, 'KRW')}
             </div>
           </div>
         )}

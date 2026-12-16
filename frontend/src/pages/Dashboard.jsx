@@ -6,6 +6,7 @@ import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import TradeModal from '../components/TradeModal'
 import { getStockName } from '../utils/stockNames'
 import { formatMoney, usdToKrw } from '../utils/formatters'
+import { compareHoldings } from '../utils/holdings'
 import SortSelect from '../components/SortSelect'
 import MarketFilter from '../components/MarketFilter'
 import { UserContext } from '../context/userContext'
@@ -92,35 +93,7 @@ function Dashboard() {
   const sorted = useMemo(() => {
     let filtered = holdingsSafe
     if (filterMarket !== 'ALL') filtered = filtered.filter(h => h.market === filterMarket)
-    return [...filtered].sort((a, b) => {
-      // Standardize everything to KRW to calculate true Value and Allocation sorts
-      const rate = account?.exchange_rate
-      const aValKRW = Number.isFinite(a.total_value) && (a.currency !== 'USD' || rate > 0) ? a.currency === 'USD' ? a.total_value * rate : a.total_value : null
-      const bValKRW = Number.isFinite(b.total_value) && (b.currency !== 'USD' || rate > 0) ? b.currency === 'USD' ? b.total_value * rate : b.total_value : null
-
-      switch (sortBy) {
-        case 'name_asc':
-          return getStockName(a.ticker, a.name, i18n.language).localeCompare(getStockName(b.ticker, b.name, i18n.language))
-        case 'name_desc':
-          return getStockName(b.ticker, b.name, i18n.language).localeCompare(getStockName(a.ticker, a.name, i18n.language))
-        case 'alloc_desc':
-        case 'value_desc':
-        case 'alloc_asc':
-        case 'value_asc':
-          if (!Number.isFinite(aValKRW) || !Number.isFinite(bValKRW)) return Number(Number.isFinite(bValKRW)) - Number(Number.isFinite(aValKRW))
-          return sortBy.endsWith('_desc') ? bValKRW - aValKRW : aValKRW - bValKRW
-        case 'pnl_desc':
-        case 'pnl_asc':
-        {
-          const aPnl = Number.isFinite(a.unrealized_pnl) && (a.currency !== 'USD' || rate > 0) ? a.currency === 'USD' ? a.unrealized_pnl * rate : a.unrealized_pnl : null
-          const bPnl = Number.isFinite(b.unrealized_pnl) && (b.currency !== 'USD' || rate > 0) ? b.currency === 'USD' ? b.unrealized_pnl * rate : b.unrealized_pnl : null
-          if (!Number.isFinite(aPnl) || !Number.isFinite(bPnl)) return Number(Number.isFinite(bPnl)) - Number(Number.isFinite(aPnl))
-          return sortBy === 'pnl_desc' ? bPnl - aPnl : aPnl - bPnl
-        }
-        default:
-          return 0
-      }
-    })
+    return [...filtered].sort(compareHoldings(sortBy, account?.exchange_rate, i18n.language))
   }, [holdingsSafe, filterMarket, sortBy, account?.exchange_rate, i18n.language])
 
   if (error) return <div className="card" style={{ color: 'var(--danger)', textAlign: 'center' }}>{error}</div>
