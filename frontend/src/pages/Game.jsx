@@ -3,7 +3,7 @@ import GameLoading from '../components/GameLoading'
 import { apiFetch } from '../api'
 import { useContext, useState, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts'
 import { getStockName } from '../utils/stockNames'
 import { formatDateTime, formatMoney } from '../utils/formatters'
@@ -24,6 +24,7 @@ function Game() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { sessionId } = useParams()
+  const { session } = useOutletContext() || {}
   const { currentUserId } = useContext(UserContext)
   
   const [benchmarkData, setBenchmarkData] = useState([])
@@ -41,7 +42,7 @@ function Game() {
     screen,
     status,
     summary,
-  } = useGameSessionLifecycle(currentUserId, sessionId)
+  } = useGameSessionLifecycle(currentUserId, sessionId, session?.status)
   const missingBaseline = performance != null && !(performance.starting_value > 0)
   const portfolioData = useMemo(() => {
     if (missingBaseline || !Array.isArray(performance?.snapshots)) return []
