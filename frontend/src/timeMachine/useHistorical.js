@@ -1,7 +1,7 @@
 import { useContext, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { UserContext } from '../context/userContext'
-import { historicalIdentity, historicalPath, historicalRequest } from './api'
+import { historicalIdentity, historicalPath, historicalRequest, listHistoricalGames } from './api'
 
 function useIdentityKey() {
   const { currentUserId } = useContext(UserContext)
@@ -20,7 +20,9 @@ export function useHistoricalRead(path) {
   const identity = useIdentityKey()
   return useQuery({
     queryKey: ['time-machine', identity, path],
-    queryFn: ({ signal }) => historicalRequest(path, { signal, scope: 'private' }),
+    queryFn: ({ signal }) => (path === historicalPath
+      ? listHistoricalGames({ signal })
+      : historicalRequest(path, { signal, scope: 'private' })),
     enabled: Boolean(identity && path),
     retry: false,
   })

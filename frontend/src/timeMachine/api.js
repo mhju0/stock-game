@@ -2,6 +2,10 @@ import { API } from '../config'
 import { getDemoMode, getToken, isAuthenticated, removeToken } from '../auth'
 
 const GUEST_KEY = 'stockGameHistoricalGuest'
+// The server deletes guests that own no game after a while. This is its answer
+// to a credential it no longer knows, so there is nothing saved to lose.
+const UNKNOWN_GUEST = 'Invalid guest credential'
+const isUnknownGuest = (error) => error.status === 401 && error.message === UNKNOWN_GUEST
 export const historicalPath = '/historical-games'
 export const guestCredential = () => localStorage.getItem(GUEST_KEY)
 
@@ -47,6 +51,11 @@ export async function historicalRequest(path, { body, signal, method, scope, key
   return data
 }
 
+function forgetGuest(credential) {
+  // Another tab may already have stored a new one.
+  if (guestCredential() === credential) localStorage.removeItem(GUEST_KEY)
+}
+
 export async function startHistoricalGame(body) {
   const start = async () => {
     if (!historicalIdentity()) {
@@ -55,12 +64,39 @@ export async function startHistoricalGame(body) {
     }
     return historicalRequest(historicalPath, { body, scope: 'private' })
   }
-  if (historicalIdentity()) return start()
-  if (navigator.locks) return navigator.locks.request(GUEST_KEY, start)
-  throw new Error('This browser cannot safely create a shared guest save. Sign in to start.')
+  const startAsNewGuest = () => {
+    if (navigator.locks) return navigator.locks.request(GUEST_KEY, start)
+    throw new Error('This browser cannot safely create a shared guest save. Sign in to start.')
+  }
+  const identity = historicalIdentity()
+  if (!identity) return startAsNewGuest()
+  const credential = guestCredential()
+  try {
+    return await start()
+  } catch (error) {
+    if (identity !== 'guest' || !isUnknownGuest(error)) throw error
+    forgetGuest(credential)
+    return startAsNewGuest()
+  }
+}
+
+export async function listHistoricalGames({ signal } = {}) {
+  const guest = historicalIdentity() === 'guest' ? guestCredential() : null
+  try {
+    return await historicalRequest(historicalPath, { signal, scope: 'private' })
+  } catch (error) {
+    if (!guest || !isUnknownGuest(error)) throw error
+    forgetGuest(guest)
+    return { games: [], records: { scored_games: 0, stars: 0 } }
+  }
 }
 
 export async function transferHistoricalGames() {
-  await historicalRequest(`${historicalPath}/claim`, { method: 'POST', scope: 'claim' })
-  localStorage.removeItem(GUEST_KEY)
+  const credential = guestCredential()
+  try {
+    await historicalRequest(`${historicalPath}/claim`, { method: 'POST', scope: 'claim' })
+  } catch (error) {
+    if (!isUnknownGuest(error)) throw error
+  }
+  forgetGuest(credential)
 }
