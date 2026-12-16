@@ -7,7 +7,7 @@ from app.auth import get_current_user
 from app.database import get_db
 from app.models import GameSession, Holding, PortfolioSnapshot, Transaction, User
 from app.schemas import GameSessionCreateRequest, GameSessionUpdateRequest, NewGameRequest, PageOffset, SessionId
-from app.services.benchmark_service import get_benchmark_data
+from app.services.benchmark_service import BENCHMARK_SYMBOLS, get_benchmark_data
 from app.services.game_session_service import (
     get_current_session,
     get_owned_session,
@@ -259,9 +259,11 @@ def game_history(
     dependencies=[Depends(enforce_market_data_rate_limit)],
 )
 def benchmark(index: str, days: int = Query(default=90, ge=2, le=3650)):
+    if index.upper() not in BENCHMARK_SYMBOLS:
+        raise HTTPException(status_code=404, detail="Unknown benchmark index")
     data = get_benchmark_data(index, days)
     if not data:
-        return {"error": "Could not fetch benchmark data"}
+        raise HTTPException(status_code=503, detail="Benchmark data unavailable")
     return data
 
 

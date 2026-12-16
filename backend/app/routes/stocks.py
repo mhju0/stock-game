@@ -31,7 +31,7 @@ def stock_history(ticker: TickerPath, period: str = "1mo"):
 def stock_info_endpoint(ticker: TickerPath):
     info = get_stock_info(ticker)
     if not info:
-        return {"error": "Stock not found"}
+        raise HTTPException(status_code=404, detail="Stock not found")
     return info
 
 
@@ -48,7 +48,7 @@ def top_30(market: str):
     market-cap ranking.
     """
     if market.upper() not in ("US", "KR"):
-        return {"error": "Market must be US or KR"}
+        raise HTTPException(status_code=404, detail="Market must be US or KR")
     return get_top_30(market.upper())
 
 
