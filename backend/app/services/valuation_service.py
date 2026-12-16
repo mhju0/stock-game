@@ -114,3 +114,13 @@ def valuation_fields(available: bool) -> dict:
         "valuation_available": available,
         "valuation_unavailable_reason": None if available else "missing_market_prices",
     }
+
+
+def return_pct(starting: float | None, current: float | None, when_zero=None) -> float | None:
+    """Percentage gain, or None when either value is unknown. There is no
+    percentage over a starting value of zero, so callers say what that shows."""
+    if starting is None or current is None:
+        return None
+    if not starting:
+        return when_zero
+    return round(((current - starting) / starting) * 100, 2)

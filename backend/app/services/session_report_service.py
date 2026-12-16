@@ -31,6 +31,7 @@ from app.services.valuation_service import (
     get_infos_for_tickers,
     get_prices_for_tickers,
     resolved_sector,
+    return_pct,
     valuation_available,
     valuation_fields,
 )
@@ -281,9 +282,8 @@ def serialize_sessions(db: Session, user: User, sessions: list[GameSession]) -> 
             "valuation_as_of": value_as_of,
             "valuation_uses_live_fx": uses_live_fx,
             "current_value_krw": round(current_value, 2) if available else None,
-            "current_return_pct": (
-                round(((current_value - starting_value) / starting_value) * 100, 2)
-                if available and starting_value else (0 if available and starting_value == 0 and lifecycle_state == "active" else None)
+            "current_return_pct": return_pct(
+                starting_value, current_value, when_zero=0 if lifecycle_state == "active" else None,
             ),
             "duration_days": session.duration_days,
             "start_date": start_date.isoformat() if start_date else None,
@@ -325,10 +325,7 @@ def build_session_status(db: Session, user: User, session: GameSession) -> dict:
         "cash_usd": session.cash_usd or 0.0,
         **valuation_fields(current_value is not None),
         "current_value_krw": round(current_value, 2) if current_value is not None else None,
-        "current_return_pct": (
-            round(((current_value - starting_value) / starting_value) * 100, 2)
-            if current_value is not None and starting_value else (0 if current_value is not None and starting_value == 0 else None)
-        ),
+        "current_return_pct": return_pct(starting_value, current_value, when_zero=0),
         "duration_days": session.duration_days,
         "days_elapsed": round(days_elapsed, 1),
         "days_remaining": round(days_remaining, 1),
@@ -350,7 +347,6 @@ def build_session_summary(db: Session, user: User, session: GameSession) -> dict
     current_value = _session_current_value_krw(session, holdings, rate, prices)
     starting_value = session_starting_value_krw(session, rate)
     total_return = current_value - starting_value if current_value is not None and starting_value is not None else None
-    total_return_pct = ((total_return / starting_value) * 100 if starting_value else 0) if total_return is not None else None
 
     all_transactions = transactions_query(db, user_id, session.id).all()
     buys = [t for t in all_transactions if t.transaction_type == "BUY"]
@@ -403,7 +399,7 @@ def build_session_summary(db: Session, user: User, session: GameSession) -> dict
         "current_value": round(current_value, 2) if current_value is not None else None,
         "current_value_krw": round(current_value, 2) if current_value is not None else None,
         "total_return": round(total_return, 2) if total_return is not None else None,
-        "total_return_pct": round(total_return_pct, 2) if total_return_pct is not None else None,
+        "total_return_pct": return_pct(starting_value, current_value, when_zero=0),
         "duration_days": session.duration_days,
         "days_elapsed": round(days_elapsed, 1),
         "start_date": start_date.isoformat() if start_date else None,
@@ -447,44 +443,26 @@ def build_session_result(db: Session, user: User, session: GameSession) -> dict:
         session, first_snapshot, last_snapshot, has_activity, start_rate,
     )
 
-    total_return = None
-    total_return_pct = None
-    if ending_value is not None and starting_value is not None:
-        total_return = ending_value - starting_value
-        if starting_value:
-            total_return_pct = (total_return / starting_value) * 100
+    total_return = ending_value - starting_value if ending_value is not None and starting_value is not None else None
 
     buys = [t for t in transactions if t.transaction_type == "BUY"]
     sells = [t for t in transactions if t.transaction_type == "SELL"]
     exchanges = [t for t in transactions if t.transaction_type == "EXCHANGE"]
 
-    realized_by_currency: dict[str, float] = {}
-    realized_available = True
-    for tx in sells:
-        if tx.realized_pnl is None:
-            realized_available = False
-            continue
-        realized_by_currency[tx.currency] = realized_by_currency.get(tx.currency, 0.0) + tx.realized_pnl
-
+    realized = realized_performance(sells)
     realized_pnl = {
-        "available": realized_available,
-        "by_currency": {
-            currency: round(amount, 2)
-            for currency, amount in sorted(realized_by_currency.items())
-        },
+        "available": realized["realized_pnl_available"],
+        "by_currency": realized["realized_pnl_by_currency"],
     }
-    if not realized_available:
-        realized_pnl["reason"] = "missing_sell_realized_pnl"
+    if not realized["realized_pnl_available"]:
+        realized_pnl["reason"] = realized["realized_pnl_unavailable_reason"]
 
     best_stock = None
     worst_stock = None
-    stock_result_reason = None
-    sell_currencies = {tx.currency for tx in sells}
-    if sells and realized_available and len(sell_currencies) == 1:
+    stock_result_reason = realized["trade_comparison_unavailable_reason"]
+    if sells and stock_result_reason is None:
         realized_by_stock: dict[str, dict] = {}
         for tx in sells:
-            if tx.realized_pnl is None:
-                continue
             item = realized_by_stock.setdefault(
                 tx.ticker,
                 {
@@ -499,13 +477,10 @@ def build_session_result(db: Session, user: User, session: GameSession) -> dict:
             item["realized_pnl"] += tx.realized_pnl
             item["sell_trades"] += 1
 
-        if realized_by_stock:
-            best_stock = max(realized_by_stock.values(), key=lambda item: item["realized_pnl"])
-            worst_stock = min(realized_by_stock.values(), key=lambda item: item["realized_pnl"])
-            best_stock["realized_pnl"] = round(best_stock["realized_pnl"], 2)
-            worst_stock["realized_pnl"] = round(worst_stock["realized_pnl"], 2)
-    elif sells:
-        stock_result_reason = "missing_sell_realized_pnl" if not realized_available else "mixed_realized_pnl_currencies"
+        best_stock = max(realized_by_stock.values(), key=lambda item: item["realized_pnl"])
+        worst_stock = min(realized_by_stock.values(), key=lambda item: item["realized_pnl"])
+        best_stock["realized_pnl"] = round(best_stock["realized_pnl"], 2)
+        worst_stock["realized_pnl"] = round(worst_stock["realized_pnl"], 2)
 
     final_cash_krw = last_snapshot.cash_krw if last_snapshot else (session.cash_krw or 0.0)
     final_cash_usd = last_snapshot.cash_usd if last_snapshot else (session.cash_usd or 0.0)
@@ -526,7 +501,7 @@ def build_session_result(db: Session, user: User, session: GameSession) -> dict:
         "ending_value_as_of": _iso(last_snapshot.created_at) if last_snapshot else None,
         "ending_value_uses_live_fx": ending_source == "cash_only_session_balance" and bool(session.cash_usd),
         "total_return_krw": round(total_return, 2) if total_return is not None else None,
-        "total_return_pct": round(total_return_pct, 2) if total_return_pct is not None else None,
+        "total_return_pct": return_pct(starting_value, ending_value),
         "return_available": ending_value is not None and bool(starting_value),
         "final_cash_krw": round(final_cash_krw, 2),
         "final_cash_usd": round(final_cash_usd, 2),

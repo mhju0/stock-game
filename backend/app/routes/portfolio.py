@@ -27,6 +27,7 @@ from app.services.valuation_service import (
     get_prices_for_tickers,
     resolved_industry,
     resolved_sector,
+    return_pct,
     valuation_available,
     valuation_fields,
 )
@@ -181,11 +182,6 @@ def _build_account_response(
         holdings_value_total_krw += holdings_value_usd * rate
         total_krw += (cash_usd + holdings_value_usd) * rate
 
-    def calc_change(past_value):
-        if past_value is None or past_value == 0:
-            return None
-        return round(((total_krw - past_value) / past_value) * 100, 2)
-
     def calc_change_amount(past_value):
         if past_value is None:
             return None
@@ -204,28 +200,18 @@ def _build_account_response(
         "total_value_krw": round(total_krw, 2),
         "exchange_rate": rate,
         "starting_value": starting_value,
-        "total_return_pct": (
-            round(((total_krw - starting_value) / starting_value) * 100, 2)
-            if starting_value
-            else (0 if starting_value == 0 else None)
-        ),
+        "total_return_pct": return_pct(starting_value, total_krw, when_zero=0),
         "daily_change_basis": "previous_snapshot" if prev_snapshot else "starting_value",
         "daily_change_reference_date": (prev_snapshot.created_at.isoformat() if prev_snapshot else starting_date.isoformat() if starting_date else None),
         "daily_change_krw": calc_change_amount(daily_prev),
-        "daily_change_pct": (
-            round(((total_krw - daily_prev) / daily_prev) * 100, 2) if daily_prev else (0 if daily_prev == 0 else None)
-        ),
-        "change_1w": calc_change(week_val),
+        "daily_change_pct": return_pct(daily_prev, total_krw, when_zero=0),
+        "change_1w": return_pct(week_val, total_krw),
         "change_1w_krw": calc_change_amount(week_val),
-        "change_1m": calc_change(month_val),
+        "change_1m": return_pct(month_val, total_krw),
         "change_1m_krw": calc_change_amount(month_val),
-        "change_1y": calc_change(year_val),
+        "change_1y": return_pct(year_val, total_krw),
         "change_1y_krw": calc_change_amount(year_val),
-        "change_all": (
-            round(((total_krw - starting_value) / starting_value) * 100, 2)
-            if starting_value
-            else (0 if starting_value == 0 else None)
-        ),
+        "change_all": return_pct(starting_value, total_krw, when_zero=0),
         "change_all_krw": calc_change_amount(starting_value),
     }
     response.update(valuation_fields(available))
