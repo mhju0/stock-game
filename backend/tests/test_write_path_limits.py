@@ -40,7 +40,7 @@ def test_one_user_does_not_throttle_another(client, auth_headers):
 
 
 def test_active_sessions_are_capped(client, auth_headers):
-    from app.routes.game import MAX_ACTIVE_SESSIONS
+    from app.services.session_report_service import MAX_ACTIVE_SESSIONS
 
     for _ in range(MAX_ACTIVE_SESSIONS):
         resp = client.post("/game/sessions", json=NEW_SESSION, headers=auth_headers)
@@ -51,7 +51,7 @@ def test_active_sessions_are_capped(client, auth_headers):
 
 
 def test_cap_also_applies_to_the_legacy_new_game_route(client, auth_headers):
-    from app.routes.game import MAX_ACTIVE_SESSIONS
+    from app.services.session_report_service import MAX_ACTIVE_SESSIONS
 
     for _ in range(MAX_ACTIVE_SESSIONS):
         client.post("/game/sessions", json=NEW_SESSION, headers=auth_headers)

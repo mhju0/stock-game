@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import asyncio
 import fcntl
+import threading
 import time
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -27,7 +28,7 @@ from app.routes.history import router as history_router
 from app.routes.historical_games import router as historical_games_router
 from app.routes.users import router as users_router
 from app.routes.stocks import router as stocks_router
-from app.services.market_data_provider import ExchangeRateUnavailable
+from app.services.market_data_provider import ExchangeRateUnavailable, preload_market_library
 from app.services.snapshot_service import run_snapshot_batch
 from app.services.seed_service import load_market_anchor, seed_demo
 
@@ -136,6 +137,8 @@ async def lifespan(app: FastAPI):
         if _lock_fd:
             _lock_fd.close()
             _lock_fd = None
+
+    threading.Thread(target=preload_market_library, name="preload-market-library", daemon=True).start()
 
     snapshot_task = asyncio.create_task(snapshot_loop()) if is_scheduler else None
 

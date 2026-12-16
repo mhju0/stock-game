@@ -239,7 +239,7 @@ positive/negative colour styling.
 present a confident wrong number. The `stock_result_unavailable_reason` field in
 the result payload exists precisely to say *why* something was omitted.
 
-**Current state:** `backend/app/routes/game.py` `_build_session_result`.
+**Current state:** `backend/app/services/session_report_service.py` `build_session_result`.
 
 ---
 
@@ -1423,3 +1423,34 @@ and the free host sleeps when idle, so production histories grow mostly with
 trades. The 300-snapshot break-even of the account summary is therefore reached
 later than the twelve days stated with that change. It is kept because the cost
 below it is about 2 ms and the time no longer grows with the history.
+
+## 2026-12-16 — Deferred audit items: what was done and what stays
+
+The owner approved starting the deferred items.
+
+**Done.** Session reporting moved to `services/session_report_service.py`; tests
+patch providers there, and `routes/game.py` deliberately no longer holds those
+names. `return_pct` and `realized_performance` are the only return-percentage and
+realized-profit rules. The trade routes share one error handler. Dashboard and
+Portfolio share `compareHoldings`. yfinance and exchange_calendars load on first
+use and are preloaded in a background thread at startup. A game opens from the
+list's copy of the session and loads its chart data beside the status.
+
+**Error answers.** The benchmark, stock and top-30 routes answer 503 or 404
+instead of a 200 with an error field. The frontend that understands both was
+deployed first, because Vercel and Render deploy separately.
+
+**Stays as it is.**
+
+- Ranking refresh on the request thread. The Market page already shows the dated
+  reference after four seconds and retries while a refresh runs, so a background
+  job would change nothing a visitor sees, and the tests pin the synchronous
+  contract.
+- Time-machine strings, formatters and client. The shared formatter prints
+  `$1,234.50` where the time machine prints `US$1,234.50` in Korean, so merging
+  them is a copy change. Its strings load only with that page; the i18n files
+  load on every page.
+- Analytics prints a won loss as `₩-5`, other pages as `-₩5`. Aligning it changes
+  the screen and needs the owner's word.
+- The three holdings valuations, service-level `HTTPException`, a remembered FX
+  failure, the import-time password hash, and paging `/game/history` in SQL.

@@ -1,0 +1,535 @@
+"""What a game session is worth and how it went: creation, lists, status,
+summary and the saved result. The routes check ownership and call these."""
+
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+
+from fastapi import HTTPException
+from sqlalchemy import func, or_
+from sqlalchemy.orm import Session
+
+from app.auth import DEMO_USERNAME
+from app.models import GameSession, Holding, PortfolioSnapshot, Transaction, User
+from app.services.exchange_service import get_exchange_rate
+from app.services.game_session_service import (
+    as_aware_utc,
+    ensure_session_cash_initialized,
+    get_active_sessions,
+    lock_user_for_mutation,
+    resolve_session_lifecycle_state,
+)
+from app.services.market_data_provider import ExchangeRateUnavailable
+from app.services.portfolio_compatibility import (
+    ensure_session_cash_for_read,
+    holdings_query,
+    session_starting_value_krw,
+    transactions_query,
+)
+from app.services.realized_service import realized_performance
+from app.services.valuation_service import (
+    compute_session_total_value_krw,
+    get_infos_for_tickers,
+    get_prices_for_tickers,
+    resolved_sector,
+    return_pct,
+    valuation_available,
+    valuation_fields,
+)
+
+# Game creation is non-destructive and unlimited, so an account could otherwise
+# grow the table without bound. Far above any real play pattern.
+MAX_ACTIVE_SESSIONS = 20
+
+
+def _iso(value: datetime | None) -> str | None:
+    aware = as_aware_utc(value)
+    return aware.isoformat() if aware else None
+
+
+def _session_snapshot_scope(user_id: int, session_id: int):
+    return (
+        PortfolioSnapshot.user_id == user_id,
+        PortfolioSnapshot.game_session_id == session_id,
+    )
+
+
+def _snapshot_extremes(db: Session, user_id: int, session_id: int):
+    """Count, peak and trough of a session's saved values.
+
+    A long session holds tens of thousands of hourly snapshots, so the
+    database works these out instead of the rows being loaded.
+    """
+    return db.query(
+        func.count(PortfolioSnapshot.id),
+        func.max(PortfolioSnapshot.total_value_krw),
+        func.min(PortfolioSnapshot.total_value_krw),
+    ).filter(*_session_snapshot_scope(user_id, session_id)).one()
+
+
+def _boundary_snapshots(db: Session, user_id: int, session_id: int):
+    scoped = db.query(PortfolioSnapshot).filter(*_session_snapshot_scope(user_id, session_id))
+    first = scoped.order_by(PortfolioSnapshot.created_at.asc(), PortfolioSnapshot.id.asc()).first()
+    last = scoped.order_by(PortfolioSnapshot.created_at.desc(), PortfolioSnapshot.id.desc()).first()
+    return first, last
+
+
+def _optional_exchange_rate() -> float | None:
+    # Keep lifecycle, saved results and committed session changes readable during outages.
+    try:
+        return get_exchange_rate()
+    except ExchangeRateUnavailable:
+        return None
+
+
+def _saved_session_values(session, first_snapshot, last_snapshot, has_activity, rate):
+    if first_snapshot:
+        starting_value = first_snapshot.total_value_krw
+    elif not session.starting_balance_usd:
+        starting_value = session.starting_balance_krw
+    else:
+        starting_value = session_starting_value_krw(session, rate) if rate is not None else None
+    starting_source = "first_snapshot" if first_snapshot else "session_starting_balance"
+    if last_snapshot:
+        return starting_value, last_snapshot.total_value_krw, starting_source, "last_snapshot"
+    if session.final_value_krw is not None:
+        return starting_value, session.final_value_krw, starting_source, "session_final_value"
+    if not has_activity and (not session.cash_usd or rate is not None):
+        ending_value = (session.cash_krw or 0.0) + (session.cash_usd * rate if session.cash_usd else 0.0)
+        return starting_value, ending_value, starting_source, "cash_only_session_balance"
+    return starting_value, None, starting_source, None
+
+
+def _needs_fx(session, holdings):
+    return bool(session.starting_balance_usd or session.cash_usd or any(h.currency == "USD" for h in holdings))
+
+
+def _session_current_value_krw(
+    session: GameSession,
+    holdings: list[Holding],
+    rate: float | None,
+    prices=None,
+) -> float | None:
+    if rate is None and (session.cash_usd or any(h.currency == "USD" for h in holdings)):
+        return None
+    if prices is None:
+        prices = get_prices_for_tickers([h.ticker for h in holdings])
+    return (compute_session_total_value_krw(session, holdings, rate, prices)
+            if valuation_available(holdings, rate, prices) else None)
+
+
+def create_session(
+    db: Session,
+    user: User,
+    *,
+    title: str | None,
+    duration_days: int,
+    starting_balance_krw: float,
+    starting_balance_usd: float = 0.0,
+) -> GameSession:
+    user = lock_user_for_mutation(db, user.id)
+    # Guarded here rather than per route so both creation entry points are covered.
+    if len(get_active_sessions(db, user)) >= MAX_ACTIVE_SESSIONS:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"You already have {MAX_ACTIVE_SESSIONS} active games. "
+                "Finish or delete one before starting another."
+            ),
+        )
+
+    now = datetime.now(timezone.utc)
+    session = GameSession(
+        user_id=user.id,
+        title=title or "Trading Simulation",
+        status="active",
+        starting_balance_krw=starting_balance_krw,
+        starting_balance_usd=starting_balance_usd,
+        cash_krw=starting_balance_krw,
+        cash_usd=starting_balance_usd,
+        duration_days=duration_days,
+        start_date=now,
+        end_date=now + timedelta(days=duration_days),
+        is_active=True,
+    )
+    db.add(session)
+
+    # Legacy mirror retained for compatibility routes that still read User.balance_*.
+    user.balance_krw = starting_balance_krw
+    user.balance_usd = starting_balance_usd
+
+    db.commit()
+    db.refresh(session)
+    db.refresh(user)
+    return session
+
+
+def serialize_sessions(db: Session, user: User, sessions: list[GameSession]) -> list[dict]:
+    if not sessions:
+        return []
+
+    user_id = user.id
+    session_ids = [session.id for session in sessions]
+    # Preserve the nullable-cash migration bridge without committing once per row.
+    needs_commit = any(s.cash_krw is None or s.cash_usd is None for s in sessions)
+    if needs_commit and user.username == DEMO_USERNAME:
+        for session in sessions:
+            ensure_session_cash_initialized(session, user)
+    elif needs_commit:
+        user = lock_user_for_mutation(db, user_id)
+        locked_sessions = (db.query(GameSession).filter(
+            GameSession.user_id == user_id, GameSession.id.in_(session_ids),
+        ).order_by(GameSession.id).populate_existing().with_for_update().all())
+        for session in locked_sessions:
+            ensure_session_cash_initialized(session, user)
+        db.commit()
+        # Commit expires ORM instances; reload together instead of lazily per row.
+        by_id = {s.id: s for s in db.query(GameSession).filter(
+            GameSession.user_id == user_id, GameSession.id.in_(session_ids),
+        ).all()}
+        sessions = [by_id[session_id] for session_id in session_ids]
+
+    holdings_by_session = defaultdict(list)
+    holdings = db.query(Holding).filter(
+        Holding.user_id == user_id, Holding.game_session_id.in_(session_ids),
+    ).all()
+    for holding in holdings:
+        holdings_by_session[holding.game_session_id].append(holding)
+    snapshot_positions = db.query(
+        PortfolioSnapshot.id,
+        func.row_number().over(
+            partition_by=PortfolioSnapshot.game_session_id,
+            order_by=(PortfolioSnapshot.created_at.asc(), PortfolioSnapshot.id.asc()),
+        ).label("first_position"),
+        func.row_number().over(
+            partition_by=PortfolioSnapshot.game_session_id,
+            order_by=(PortfolioSnapshot.created_at.desc(), PortfolioSnapshot.id.desc()),
+        ).label("last_position"),
+    ).filter(
+        PortfolioSnapshot.user_id == user_id,
+        PortfolioSnapshot.game_session_id.in_(session_ids),
+    ).subquery()
+    boundary_snapshots = db.query(
+        PortfolioSnapshot, snapshot_positions.c.first_position, snapshot_positions.c.last_position,
+    ).join(snapshot_positions, PortfolioSnapshot.id == snapshot_positions.c.id).filter(
+        or_(snapshot_positions.c.first_position == 1, snapshot_positions.c.last_position == 1),
+    ).all()
+    first_snapshots, last_snapshots = {}, {}
+    for snapshot, first_position, last_position in boundary_snapshots:
+        if first_position == 1:
+            first_snapshots[snapshot.game_session_id] = snapshot
+        if last_position == 1:
+            last_snapshots[snapshot.game_session_id] = snapshot
+    cash_only_candidates = [s.id for s in sessions
+                            if resolve_session_lifecycle_state(s) != "active"
+                            and s.id not in last_snapshots and s.final_value_krw is None
+                            and not holdings_by_session[s.id]]
+    transaction_sessions = set()
+    if cash_only_candidates:
+        transaction_sessions = {row[0] for row in db.query(Transaction.game_session_id).filter(
+            Transaction.user_id == user_id, Transaction.game_session_id.in_(cash_only_candidates),
+        ).distinct().all()}
+    needs_live_rate = any(
+        _needs_fx(s, holdings_by_session[s.id]) and (resolve_session_lifecycle_state(s) == "active" or s.id not in first_snapshots)
+        for s in sessions
+    )
+    rate = _optional_exchange_rate() if needs_live_rate else None
+    prices = get_prices_for_tickers([
+        holding.ticker for session in sessions
+        if resolve_session_lifecycle_state(session) == "active"
+        for holding in holdings_by_session[session.id]
+    ])
+    serialized = []
+    for session in sessions:
+        holdings = holdings_by_session[session.id]
+        current_value = _session_current_value_krw(session, holdings, rate, prices)
+        available = current_value is not None
+        starting_value = session_starting_value_krw(session, rate) if available else None
+        last_snapshot = last_snapshots.get(session.id)
+        latest_snapshot_at = last_snapshot.created_at if last_snapshot else None
+        start_date = as_aware_utc(session.start_date)
+        end_date = as_aware_utc(session.end_date)
+        last_updated = (
+            latest_snapshot_at
+            if latest_snapshot_at
+            else session.updated_at or session.created_at or session.start_date
+        )
+        lifecycle_state = resolve_session_lifecycle_state(session)
+        value_source = "live_market_prices" if available else None
+        value_as_of = None
+        uses_live_fx = available and rate is not None and _needs_fx(session, holdings)
+        if lifecycle_state != "active":
+            starting_value, current_value, _, value_source = _saved_session_values(
+                session, first_snapshots.get(session.id), last_snapshot,
+                bool(holdings_by_session[session.id]) or session.id in transaction_sessions, rate,
+            )
+            available = current_value is not None
+            value_as_of = _iso(last_snapshot.created_at) if last_snapshot else None
+            uses_live_fx = value_source == "cash_only_session_balance" and bool(session.cash_usd)
+
+        serialized.append({
+            "id": session.id,
+            "title": session.title,
+            "status": lifecycle_state,
+            "is_active": bool(session.is_active),
+            "is_expired": lifecycle_state == "expired",
+            "starting_balance_krw": session.starting_balance_krw,
+            "starting_balance_usd": session.starting_balance_usd or 0.0,
+            "cash_krw": session.cash_krw or 0.0,
+            "cash_usd": session.cash_usd or 0.0,
+            **valuation_fields(available),
+            "valuation_unavailable_reason": (None if available else "missing_market_prices" if lifecycle_state == "active" else "missing_saved_valuation"),
+            "valuation_source": value_source,
+            "valuation_as_of": value_as_of,
+            "valuation_uses_live_fx": uses_live_fx,
+            "current_value_krw": round(current_value, 2) if available else None,
+            "current_return_pct": return_pct(
+                starting_value, current_value, when_zero=0 if lifecycle_state == "active" else None,
+            ),
+            "duration_days": session.duration_days,
+            "start_date": start_date.isoformat() if start_date else None,
+            "end_date": end_date.isoformat() if end_date else None,
+            "last_updated_at": _iso(last_updated),
+            "created_at": _iso(session.created_at),
+            "updated_at": _iso(session.updated_at),
+            "completed_at": _iso(session.completed_at),
+        })
+    return serialized
+
+
+def build_session_status(db: Session, user: User, session: GameSession) -> dict:
+    ensure_session_cash_for_read(db, session, user)
+    now = datetime.now(timezone.utc)
+    start_date = as_aware_utc(session.start_date)
+    end_date = as_aware_utc(session.end_date)
+    remaining = (end_date - now).total_seconds() if end_date else 0
+    days_remaining = max(0, remaining / 86400)
+    days_elapsed = (
+        (now - start_date).total_seconds() / 86400
+        if start_date
+        else session.duration_days - days_remaining
+    )
+    holdings = holdings_query(db, user.id, session.id).all()
+    rate = _optional_exchange_rate() if _needs_fx(session, holdings) else None
+    current_value = _session_current_value_krw(session, holdings, rate)
+    starting_value = session_starting_value_krw(session, rate) if current_value is not None else None
+    lifecycle_state = resolve_session_lifecycle_state(session, now)
+
+    return {
+        "active": lifecycle_state == "active",
+        "session_id": session.id,
+        "title": session.title,
+        "status": lifecycle_state,
+        "starting_balance_krw": session.starting_balance_krw,
+        "starting_balance_usd": session.starting_balance_usd or 0.0,
+        "cash_krw": session.cash_krw or 0.0,
+        "cash_usd": session.cash_usd or 0.0,
+        **valuation_fields(current_value is not None),
+        "current_value_krw": round(current_value, 2) if current_value is not None else None,
+        "current_return_pct": return_pct(starting_value, current_value, when_zero=0),
+        "duration_days": session.duration_days,
+        "days_elapsed": round(days_elapsed, 1),
+        "days_remaining": round(days_remaining, 1),
+        "start_date": start_date.isoformat() if start_date else None,
+        "end_date": end_date.isoformat() if end_date else None,
+        "is_expired": lifecycle_state == "expired",
+    }
+
+
+def build_session_summary(db: Session, user: User, session: GameSession) -> dict:
+    ensure_session_cash_for_read(db, session, user)
+    user_id = user.id
+    holdings = holdings_query(db, user_id, session.id).all()
+    rate = _optional_exchange_rate() if _needs_fx(session, holdings) else None
+    tickers = [h.ticker for h in holdings]
+    prices = get_prices_for_tickers(tickers)
+    infos = get_infos_for_tickers(tickers)
+    available = valuation_available(holdings, rate, prices)
+    current_value = _session_current_value_krw(session, holdings, rate, prices)
+    starting_value = session_starting_value_krw(session, rate)
+    total_return = current_value - starting_value if current_value is not None and starting_value is not None else None
+
+    all_transactions = transactions_query(db, user_id, session.id).all()
+    buys = [t for t in all_transactions if t.transaction_type == "BUY"]
+    sells = [t for t in all_transactions if t.transaction_type == "SELL"]
+    exchanges = [t for t in all_transactions if t.transaction_type == "EXCHANGE"]
+
+    realized = realized_performance(sells)
+
+    most_traded_tickers = {}
+    for t in all_transactions:
+        if t.transaction_type in ("BUY", "SELL"):
+            most_traded_tickers[t.ticker] = most_traded_tickers.get(t.ticker, 0) + 1
+    most_traded = (
+        max(most_traded_tickers, key=most_traded_tickers.get)
+        if most_traded_tickers
+        else None
+    )
+
+    sectors = {}
+    for h in (holdings if available else []):
+        price = prices.get(h.ticker)
+        if price is None:
+            continue
+        value = price * h.quantity
+        if h.currency == "USD":
+            value *= rate
+        info = infos.get(h.ticker) or {}
+        sector = resolved_sector(info, h.sector)
+        sectors[sector] = sectors.get(sector, 0) + value
+
+    snapshot_count, peak_value, trough_value = _snapshot_extremes(db, user_id, session.id)
+    if not snapshot_count:
+        peak_value = trough_value = starting_value
+
+    now = datetime.now(timezone.utc)
+    start_date = as_aware_utc(session.start_date)
+    end_date = as_aware_utc(session.end_date)
+    days_elapsed = (now - start_date).total_seconds() / 86400 if start_date else 0
+    lifecycle_state = resolve_session_lifecycle_state(session, now)
+
+    return {
+        "active": lifecycle_state == "active",
+        "session_id": session.id,
+        "title": session.title,
+        "status": lifecycle_state,
+        "starting_balance": starting_value,
+        "starting_balance_krw": session.starting_balance_krw,
+        "starting_balance_usd": session.starting_balance_usd or 0.0,
+        **valuation_fields(current_value is not None),
+        "current_value": round(current_value, 2) if current_value is not None else None,
+        "current_value_krw": round(current_value, 2) if current_value is not None else None,
+        "total_return": round(total_return, 2) if total_return is not None else None,
+        "total_return_pct": return_pct(starting_value, current_value, when_zero=0),
+        "duration_days": session.duration_days,
+        "days_elapsed": round(days_elapsed, 1),
+        "start_date": start_date.isoformat() if start_date else None,
+        "end_date": end_date.isoformat() if end_date else None,
+        "is_expired": lifecycle_state == "expired",
+        "total_trades": len(buys) + len(sells),
+        "total_buys": len(buys),
+        "total_sells": len(sells),
+        "total_exchanges": len(exchanges),
+        **{key: value for key, value in realized.items() if key not in {"total_realized_pnl", "total_trades"}},
+        "realized_pnl": realized["total_realized_pnl"],
+        "most_traded": most_traded,
+        "current_holdings_count": len(holdings),
+        "sectors": sectors if available else None,
+        "peak_value": round(peak_value, 2) if peak_value is not None else None,
+        "trough_value": round(trough_value, 2) if trough_value is not None else None,
+        "cash_krw": session.cash_krw or 0.0,
+        "cash_usd": session.cash_usd or 0.0,
+    }
+
+
+def build_session_result(db: Session, user: User, session: GameSession) -> dict:
+    ensure_session_cash_for_read(db, session, user)
+    user_id = user.id
+    now = datetime.now(timezone.utc)
+    effective_status = resolve_session_lifecycle_state(session, now)
+    start_date = as_aware_utc(session.start_date)
+    end_date = as_aware_utc(session.end_date)
+    snapshot_count, peak_value, trough_value = _snapshot_extremes(db, user_id, session.id)
+    first_snapshot, last_snapshot = _boundary_snapshots(db, user_id, session.id) if snapshot_count else (None, None)
+    holdings = holdings_query(db, user_id, session.id).all()
+    transactions = transactions_query(db, user_id, session.id).all()
+
+    has_activity = bool(holdings or transactions)
+    needs_cash_fx = session.final_value_krw is None and not has_activity and session.cash_usd
+    start_rate = None
+    if not first_snapshot and (session.starting_balance_usd or needs_cash_fx):
+        start_rate = _optional_exchange_rate()
+
+    starting_value, ending_value, starting_source, ending_source = _saved_session_values(
+        session, first_snapshot, last_snapshot, has_activity, start_rate,
+    )
+
+    total_return = ending_value - starting_value if ending_value is not None and starting_value is not None else None
+
+    buys = [t for t in transactions if t.transaction_type == "BUY"]
+    sells = [t for t in transactions if t.transaction_type == "SELL"]
+    exchanges = [t for t in transactions if t.transaction_type == "EXCHANGE"]
+
+    realized = realized_performance(sells)
+    realized_pnl = {
+        "available": realized["realized_pnl_available"],
+        "by_currency": realized["realized_pnl_by_currency"],
+    }
+    if not realized["realized_pnl_available"]:
+        realized_pnl["reason"] = realized["realized_pnl_unavailable_reason"]
+
+    best_stock = None
+    worst_stock = None
+    stock_result_reason = realized["trade_comparison_unavailable_reason"]
+    if sells and stock_result_reason is None:
+        realized_by_stock: dict[str, dict] = {}
+        for tx in sells:
+            item = realized_by_stock.setdefault(
+                tx.ticker,
+                {
+                    "ticker": tx.ticker,
+                    "name": tx.name,
+                    "market": tx.market,
+                    "currency": tx.currency,
+                    "realized_pnl": 0.0,
+                    "sell_trades": 0,
+                },
+            )
+            item["realized_pnl"] += tx.realized_pnl
+            item["sell_trades"] += 1
+
+        best_stock = max(realized_by_stock.values(), key=lambda item: item["realized_pnl"])
+        worst_stock = min(realized_by_stock.values(), key=lambda item: item["realized_pnl"])
+        best_stock["realized_pnl"] = round(best_stock["realized_pnl"], 2)
+        worst_stock["realized_pnl"] = round(worst_stock["realized_pnl"], 2)
+
+    final_cash_krw = last_snapshot.cash_krw if last_snapshot else (session.cash_krw or 0.0)
+    final_cash_usd = last_snapshot.cash_usd if last_snapshot else (session.cash_usd or 0.0)
+
+    return {
+        "session_id": session.id,
+        "title": session.title,
+        "status": effective_status,
+        "is_completed": effective_status in {"completed", "expired", "archived"},
+        "start_date": start_date.isoformat() if start_date else None,
+        "end_date": end_date.isoformat() if end_date else None,
+        "completed_at": _iso(session.completed_at),
+        "duration_days": session.duration_days,
+        "starting_value_krw": round(starting_value, 2) if starting_value is not None else None,
+        "starting_value_source": starting_source,
+        "ending_value_krw": round(ending_value, 2) if ending_value is not None else None,
+        "ending_value_source": ending_source,
+        "ending_value_as_of": _iso(last_snapshot.created_at) if last_snapshot else None,
+        "ending_value_uses_live_fx": ending_source == "cash_only_session_balance" and bool(session.cash_usd),
+        "total_return_krw": round(total_return, 2) if total_return is not None else None,
+        "total_return_pct": return_pct(starting_value, ending_value),
+        "return_available": ending_value is not None and bool(starting_value),
+        "final_cash_krw": round(final_cash_krw, 2),
+        "final_cash_usd": round(final_cash_usd, 2),
+        "final_holdings": [
+            {
+                "ticker": holding.ticker,
+                "name": holding.name,
+                "market": holding.market,
+                "sector": holding.sector,
+                "industry": holding.industry,
+                "quantity": holding.quantity,
+                "avg_price": holding.avg_price,
+                "currency": holding.currency,
+                "book_cost": round(holding.avg_price * holding.quantity, 2),
+            }
+            for holding in holdings
+        ],
+        "trade_count": len(buys) + len(sells),
+        "buy_count": len(buys),
+        "sell_count": len(sells),
+        "exchange_count": len(exchanges),
+        "transaction_count": len(transactions),
+        "realized_pnl": realized_pnl,
+        "best_stock": best_stock,
+        "worst_stock": worst_stock,
+        "stock_result_unavailable_reason": stock_result_reason,
+        "snapshot_count": snapshot_count,
+        "peak_value_krw": round(peak_value, 2) if peak_value is not None else None,
+        "trough_value_krw": round(trough_value, 2) if trough_value is not None else None,
+        "result_data_available": ending_value is not None,
+    }

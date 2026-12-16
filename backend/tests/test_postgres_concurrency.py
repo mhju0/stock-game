@@ -14,11 +14,12 @@ from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
 from app.models import GameSession, Holding, PortfolioSnapshot, Transaction, User
-from app.routes.game import _create_session, delete_game_session, update_game_session
+from app.routes.game import delete_game_session, update_game_session
 from app.routes.users import delete_user
 from app.routes.watchlist import add_to_watchlist
 from app.schemas import GameSessionUpdateRequest
 from app.services.game_session_service import get_owned_session, lock_user_for_mutation
+from app.services.session_report_service import create_session
 from app.services.snapshot_service import take_session_snapshot
 from app.services.trading_service import buy_stock, exchange_currency
 
@@ -67,7 +68,7 @@ def seed(factory, count=1, cash_usd=100):
 @pytest.fixture
 def quote_mocks():
     info = {'price': 100, 'currency': 'USD', 'name': 'Apple', 'market': 'US', 'sector': 'Technology', 'industry': 'Hardware'}
-    with patch('app.services.trading_service.get_stock_info', return_value=info), patch('app.services.valuation_service.get_stock_price', return_value=100), patch('app.services.snapshot_service.get_exchange_rate', return_value=1300), patch('app.routes.game.get_exchange_rate', return_value=1300):
+    with patch('app.services.trading_service.get_stock_info', return_value=info), patch('app.services.valuation_service.get_stock_price', return_value=100), patch('app.services.snapshot_service.get_exchange_rate', return_value=1300), patch('app.services.session_report_service.get_exchange_rate', return_value=1300):
         yield
 
 
@@ -147,7 +148,7 @@ def test_concurrent_creation_preserves_active_session_cap(pg_sessions):
             user = db.get(User, user_id)
             barrier.wait(timeout=5)
             try:
-                _create_session(db, user, title='New', duration_days=90, starting_balance_krw=1000)
+                create_session(db, user, title='New', duration_days=90, starting_balance_krw=1000)
                 return 200
             except HTTPException as exc:
                 db.rollback()
@@ -376,7 +377,7 @@ def test_nullable_cash_backfill_refreshes_after_trade(pg_sessions, quote_mocks):
 
 
 def test_late_post_trade_capture_cannot_mutate_completed_result(pg_sessions, quote_mocks):
-    from app.routes.game import _build_session_result
+    from app.services.session_report_service import build_session_result
     user_id, ids = seed(pg_sessions)
     with pg_sessions() as db:
         take_session_snapshot(db, user_id, ids[0])
@@ -400,7 +401,7 @@ def test_late_post_trade_capture_cannot_mutate_completed_result(pg_sessions, quo
         assert db.query(Transaction).count() == 1
         assert db.query(PortfolioSnapshot).count() == 1
         session = db.get(GameSession, ids[0])
-        result = _build_session_result(db, db.get(User, user_id), session)
+        result = build_session_result(db, db.get(User, user_id), session)
         assert result['ending_value_krw'] == 131000
         assert result['ending_value_source'] == 'last_snapshot'
         assert result['ending_value_as_of'] is not None

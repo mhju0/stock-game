@@ -52,6 +52,17 @@ describe('throwing API requests', () => {
     })
   })
 
+  it.each([
+    [404, 'Stock not found', 'stock.notFound'],
+    [503, 'Benchmark data unavailable', 'game.benchmarkUnavailable'],
+    [400, 'constructor', 'constructor'],
+  ])('shows a %s "%s" in the reader\'s language', async (status, detail, message) => {
+    vi.stubGlobal('localStorage', { getItem: () => null })
+    vi.stubGlobal('fetch', vi.fn(async () => ({ status, ok: false, json: async () => ({ detail }) })))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await expect(apiFetchOrThrow('/stock/ZZZZ')).rejects.toMatchObject({ message, status })
+  })
+
   it('keeps callback requests available for unmigrated screens', async () => {
     vi.stubGlobal('localStorage', {
       getItem: vi.fn().mockReturnValue(null),

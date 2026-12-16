@@ -107,11 +107,28 @@ export function useSessionListQuery(userId, { includeAll = false } = {}) {
   })
 }
 
+// The list and the detail route return the same session object, so a game opened
+// from My Games does not wait for a second copy. It keeps the list's age: past
+// the stale time, or after a trade marked the list outdated, it is fetched again.
+function sessionFromLists(queryClient, userId, sessionId) {
+  for (const includeAll of [true, false]) {
+    const list = queryClient.getQueryState(sessionQueryKeys.list(userId, includeAll))
+    const session = Array.isArray(list?.data?.sessions)
+      ? list.data.sessions.find((item) => String(item.id) === String(sessionId))
+      : null
+    if (session) return { data: { session }, updatedAt: list.isInvalidated ? 0 : list.dataUpdatedAt }
+  }
+  return null
+}
+
 export function useSessionDetailQuery(userId, sessionId) {
+  const queryClient = useQueryClient()
   return useQuery({
     queryKey: sessionQueryKeys.detail(userId, sessionId),
     queryFn: () => apiFetchOrThrow(`/game/sessions/${sessionId}`),
     enabled: !!userId && sessionId != null,
+    initialData: () => sessionFromLists(queryClient, userId, sessionId)?.data,
+    initialDataUpdatedAt: () => sessionFromLists(queryClient, userId, sessionId)?.updatedAt,
     ...queryDefaults,
   })
 }

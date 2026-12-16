@@ -126,7 +126,7 @@ but do it knowing it was already considered, and why it lost.
   client decodes the JWT locally instead. `[Conversation]`
 - **"GAP #2 rename"** — named in the same 2026-07-02 plan; what was to be renamed
   was never recorded and cannot be recovered. `[Conversation]` `UNKNOWN`.
-- **Decomposing the large modules** — `routes/game.py` (756), `pages/Games.jsx`
+- **Decomposing the large modules** — `routes/game.py` (756; split on 2026-12-16), `pages/Games.jsx`
   (847), `Analytics.jsx` (562), `Game.jsx` (554), `TradeModal.jsx` (462),
   `App.css` (2,889). Declined because tests are coupled to import paths and the
   churn buys no user-visible value.

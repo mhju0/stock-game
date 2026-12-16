@@ -103,3 +103,27 @@ it('allows leaving and retrying a failed summary without blocking the overview',
   act(() => result.current.actions.closeSummary())
   expect(result.current.screen).toBe('active-overview')
 })
+
+it('loads the chart data beside the status when the session is known to be active', async () => {
+  let finishStatus
+  apiFetchOrThrow.mockImplementation((path) => (path === `${root}/status`
+    ? new Promise((resolve) => { finishStatus = resolve })
+    : Promise.resolve({ snapshots: [] })))
+  const { result } = renderHook(() => useGameSessionLifecycle(7, 42, 'active'), { wrapper })
+  await waitFor(() => expect(paths().sort()).toEqual([`${root}/analytics/performance`, `${root}/status`]))
+  expect(result.current.screen).toBe('loading')
+  await act(async () => finishStatus({ status: 'active' }))
+  await waitFor(() => expect(result.current.screen).toBe('active-overview'))
+  expect(paths()).toHaveLength(2)
+})
+
+it('shows the result when a session known as active has ended meanwhile', async () => {
+  apiFetchOrThrow.mockImplementation(async (path) => {
+    if (path === `${root}/status`) return { status: 'expired' }
+    if (path === `${root}/result`) return { result_data_available: true }
+    return { snapshots: [] }
+  })
+  const { result } = renderHook(() => useGameSessionLifecycle(7, 42, 'active'), { wrapper })
+  await waitFor(() => expect(result.current.screen).toBe('ended-result'))
+  expect(result.current.active).toBe(false)
+})

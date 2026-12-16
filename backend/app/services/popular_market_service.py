@@ -8,7 +8,6 @@ from functools import lru_cache
 from pathlib import Path
 from threading import Lock
 from time import monotonic
-from exchange_calendars import get_calendar
 
 from app.schemas import TICKER_PATTERN
 from app.services.market_data_provider import fetch_chart_quotes, fetch_market_cap_quotes
@@ -68,6 +67,8 @@ def get_ranked_stock_name(market: str, ticker: str) -> str | None:
 
 
 def _latest_published_close(market: str, now: datetime) -> tuple[date, datetime]:
+    from exchange_calendars import get_calendar  # loads pandas, see preload_market_library
+
     calendar = get_calendar(REFRESH_RULES[market][0])
     local_day = now.astimezone(calendar.tz).date().isoformat()
     session = calendar.date_to_session(local_day, direction="previous")

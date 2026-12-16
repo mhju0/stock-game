@@ -24,7 +24,9 @@ function resolveGameSessionScreen({
   return 'active-overview'
 }
 
-export function useGameSessionLifecycle(userId, sessionId) {
+// knownStatus is the session's status from the page's guard. It lets the chart
+// data load beside the status instead of after it; the status still decides.
+export function useGameSessionLifecycle(userId, sessionId, knownStatus) {
   const [showSummary, setShowSummary] = useState(false)
   const statusQuery = useSessionStatusQuery(userId, sessionId)
   const status = statusQuery.data || null
@@ -33,7 +35,9 @@ export function useGameSessionLifecycle(userId, sessionId) {
   const summaryEnabled = active && showSummary
   const summaryQuery = useSessionSummaryQuery(userId, sessionId, { enabled: summaryEnabled })
   const resultQuery = useSessionResultQuery(userId, sessionId, { enabled: ended })
-  const performanceQuery = useAnalyticsPerformanceQuery({ enabled: active })
+  const performanceQuery = useAnalyticsPerformanceQuery({
+    enabled: status ? active : knownStatus === 'active',
+  })
   const summary = summaryQuery.data || null
   const result = resultQuery.data || null
   const performance = performanceQuery.data

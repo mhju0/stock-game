@@ -274,6 +274,7 @@
     "usernameTaken": "이미 사용 중인 아이디예요."
   },
   "game": {
+    "benchmarkUnavailable": "지수 데이터를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
     "title": "현재 게임",
     "subtitle": "진행 중인 게임의 기간과 수익률을 벤치마크와 비교해 보세요.",
     "startingBalance": "시작 자금",

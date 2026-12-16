@@ -1270,3 +1270,34 @@ test('an empty demo does not suggest starting a game', async ({ page }) => {
   await expect(page.getByText('No active games')).toBeVisible()
   await expect(page.getByText(/start a new game/i)).toHaveCount(0)
 })
+
+for (const [lang, width, indexText, stockText, retry] of [
+  ['ko', 375, '지수 데이터를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', '종목을 찾을 수 없어요', '다시 시도'],
+  ['en', 1280, 'Index data is unavailable right now. Please try again shortly.', 'Stock not found', 'Try again'],
+]) {
+  test(`a missing index and an unknown stock are explained in ${lang} at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 })
+    await seedAuthenticatedUser(page, 'test-user', { lang })
+    let available = false
+    await page.route('**/game/benchmark/**', (route) => (available ? route.fallback() : route.fulfill({
+      status: 503, json: { detail: 'Benchmark data unavailable' },
+    })))
+    await page.route('**/stock/ZZZZ', (route) => route.fulfill({ status: 404, json: { detail: 'Stock not found' } }))
+
+    await page.goto('/games/101')
+    const alert = page.getByRole('alert').filter({ hasText: indexText })
+    await expect(alert).toBeVisible()
+    await expect(page.getByRole('img', { name: /2\.50%/ })).toBeVisible()
+    await alert.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: testInfo.outputPath('index-unavailable.png'), animations: 'disabled' })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    available = true
+    await alert.getByRole('button', { name: retry }).click()
+    await expect(alert).toHaveCount(0)
+    await expect(page.getByRole('img', { name: /1\.40%/ })).toBeVisible()
+
+    await page.goto('/games/101/search?ticker=ZZZZ')
+    await expect(page.getByText(stockText)).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath('stock-unknown.png'), animations: 'disabled' })
+  })
+}

@@ -314,6 +314,46 @@ describe('session data queries', () => {
     })
   })
 
+  describe('a Game Session that is already in a list', () => {
+    const listed = { id: 42, title: 'Listed', status: 'active' }
+    const open = (queryClient, userId = 7, sessionId = '42') => renderHook(
+      () => useSessionDetailQuery(userId, sessionId), { wrapper: createWrapper(queryClient) },
+    )
+
+    it('opens from a fresh list without another request', () => {
+      const queryClient = createQueryClient()
+      queryClient.setQueryData(sessionQueryKeys.list(7, true), { sessions: [listed] })
+      const { result } = open(queryClient)
+      expect(result.current.data).toEqual({ session: listed })
+      expect(apiFetchOrThrow).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['older than the stale time', (queryClient, key) => queryClient.setQueryData(key, { sessions: [listed] }, { updatedAt: Date.now() - 31000 })],
+      ['marked outdated by a trade', async (queryClient, key) => {
+        queryClient.setQueryData(key, { sessions: [listed] })
+        await queryClient.invalidateQueries({ queryKey: key })
+      }],
+    ])('shows a list that is %s and fetches again', async (_name, seed) => {
+      apiFetchOrThrow.mockResolvedValue({ session: { ...listed, title: 'Current' } })
+      const queryClient = createQueryClient()
+      await seed(queryClient, sessionQueryKeys.list(7, true))
+      const { result } = open(queryClient)
+      expect(result.current.data.session.title).toBe('Listed')
+      await waitFor(() => expect(result.current.data.session.title).toBe('Current'))
+    })
+
+    it('never uses another user\'s list or another session', async () => {
+      apiFetchOrThrow.mockResolvedValue({ session: { id: 42, title: 'Own' } })
+      const queryClient = createQueryClient()
+      queryClient.setQueryData(sessionQueryKeys.list(8, true), { sessions: [listed] })
+      queryClient.setQueryData(sessionQueryKeys.list(7, true), { sessions: [{ ...listed, id: 43 }] })
+      const { result } = open(queryClient)
+      expect(result.current.data).toBeUndefined()
+      await waitFor(() => expect(result.current.data.session.title).toBe('Own'))
+    })
+  })
+
   it('loads Session analytics through one shared analytics namespace', async () => {
     apiFetchOrThrow
       .mockResolvedValueOnce([{ ticker: 'AAPL' }])

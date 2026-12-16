@@ -180,7 +180,7 @@ def test_missing_quote_preserves_saved_result_and_marks_list(client, auth_header
     db_session.add(PortfolioSnapshot(user_id=session.user_id, game_session_id=session.id, total_value_krw=123456, total_holdings_value_krw=110000, cash_krw=456, cash_usd=10, exchange_rate=1300))
     db_session.commit()
     with patch('app.services.valuation_service.get_stock_price', return_value=None), \
-         patch('app.routes.game.get_exchange_rate', side_effect=AssertionError("saved results need no FX")):
+         patch('app.services.session_report_service.get_exchange_rate', side_effect=AssertionError("saved results need no FX")):
         listed = client.get('/game/sessions?include_all=true', headers=auth_headers).json()['sessions'][0]
         result = client.get(f'/game/sessions/{session.id}/result', headers=auth_headers).json()
         holdings = client.get(f'/game/sessions/{session.id}/portfolio/holdings', headers=auth_headers).json()
@@ -302,7 +302,7 @@ def test_fx_outage_preserves_cash_and_history(client, auth_headers, db_session, 
 
 
 def test_fx_outage_keeps_new_session_readable(client, auth_headers, db_session):
-    with patch("app.routes.game.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable):
+    with patch("app.services.session_report_service.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable):
         response = client.post("/game/sessions", headers=auth_headers, json={"starting_balance_usd": 10})
         assert response.status_code == 200
         session = response.json()["session"]
@@ -319,7 +319,7 @@ def test_fx_outage_preserves_status_and_saved_final_without_snapshot(client, aut
     session.final_value_krw = 123456
     db_session.commit()
     path = f"/game/sessions/{session.id}"
-    with patch("app.routes.game.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable):
+    with patch("app.services.session_report_service.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable):
         status = client.get(path + "/status", headers=auth_headers).json()
         result = client.get(path + "/result", headers=auth_headers).json()
     assert status["status"] == "completed"
@@ -336,7 +336,7 @@ def test_krw_only_session_does_not_require_fx(client, auth_headers, db_session, 
                            market="KR", currency="KRW", quantity=2, avg_price=90))
     db_session.commit()
     path = f"/game/sessions/{session.id}"
-    with patch("app.routes.game.get_exchange_rate", side_effect=AssertionError("KRW needs no FX")):
+    with patch("app.services.session_report_service.get_exchange_rate", side_effect=AssertionError("KRW needs no FX")):
         listed = client.get(path, headers=auth_headers).json()["session"]
         status = client.get(path + "/status", headers=auth_headers).json()
         summary = client.get(path + "/summary", headers=auth_headers).json()
@@ -355,7 +355,7 @@ def test_fx_outage_preserves_krw_cash_and_only_known_returns(client, auth_header
     path = f"/game/sessions/{session.id}"
     with patch("app.routes.portfolio.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable), \
          patch("app.routes.analytics.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable), \
-         patch("app.routes.game.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable):
+         patch("app.services.session_report_service.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable):
         status = client.get(path + "/status", headers=auth_headers).json()
         listed = client.get(path, headers=auth_headers).json()["session"]
         assert not listed["valuation_uses_live_fx"]
@@ -380,7 +380,7 @@ def test_fx_outage_keeps_native_holdings_and_summary_counts(client, auth_headers
     db_session.commit()
     path = f"/game/sessions/{session.id}"
     with patch("app.routes.portfolio.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable), \
-         patch("app.routes.game.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable):
+         patch("app.services.session_report_service.get_exchange_rate", side_effect=market_data_provider.ExchangeRateUnavailable):
         summary = client.get(path + "/summary", headers=auth_headers).json()
         assert summary["current_holdings_count"] == 2
         for field in ("starting_balance", "current_value", "total_return", "peak_value", "trough_value", "sectors"):

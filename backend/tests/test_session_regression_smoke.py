@@ -98,8 +98,8 @@ def test_session_user_flow_regression_smoke(client, db_session):
         patch("app.routes.portfolio.get_infos_for_tickers", side_effect=infos_for_tickers),
         patch("app.routes.analytics.get_prices_for_tickers", side_effect=prices_for_tickers),
         patch("app.routes.analytics.get_infos_for_tickers", side_effect=infos_for_tickers),
-        patch("app.routes.game.get_prices_for_tickers", side_effect=prices_for_tickers),
-        patch("app.routes.game.get_infos_for_tickers", side_effect=infos_for_tickers),
+        patch("app.services.session_report_service.get_prices_for_tickers", side_effect=prices_for_tickers),
+        patch("app.services.session_report_service.get_infos_for_tickers", side_effect=infos_for_tickers),
     ]
 
     with ExitStack() as stack:

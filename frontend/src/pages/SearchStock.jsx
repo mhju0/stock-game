@@ -146,7 +146,7 @@ function SearchStock() {
   }
 
   const displayName = stock ? getStockName(stock.ticker, stock.name, i18n.language) : ''
-  const fmt = (v) => stock?.currency === 'KRW' ? `₩${Math.round(v).toLocaleString()}` : formatMoney(v, 'USD')
+  const fmt = (v) => stock?.currency === 'KRW' ? formatMoney(v, 'KRW') : formatMoney(v, 'USD')
 
   const chartData = history.map(h => ({
     date: h.date,
@@ -311,7 +311,7 @@ function SearchStock() {
                     domain={['dataMin - 1', 'dataMax + 1']}
                     tickFormatter={v => stock.currency === 'KRW' ? `₩${(v / 1000).toFixed(0)}k` : `$${v.toFixed(0)}`} />
                   <Tooltip
-                    formatter={(value) => [stock.currency === 'KRW' ? `₩${Math.round(value).toLocaleString()}` : formatMoney(value, 'USD'), '']}
+                    formatter={(value) => [stock.currency === 'KRW' ? formatMoney(value, 'KRW') : formatMoney(value, 'USD'), '']}
                     contentStyle={{ borderRadius: 12, border: '1px solid var(--border)', fontSize: 13, fontFamily: 'var(--font-body)', background: 'var(--card-bg)' }}
                   />
                   <Line type="monotone" dataKey="close" stroke={priceChange >= 0 ? 'var(--positive)' : 'var(--negative)'}

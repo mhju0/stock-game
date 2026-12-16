@@ -33,6 +33,12 @@ const INSUFFICIENT_BALANCE_NEED_RE = /^Insufficient (KRW|USD) balance\. Need (â‚
 // Matches exchange_currency insufficiency messages, e.g. "Insufficient USD. Have $12.34"
 const INSUFFICIENT_BALANCE_HAVE_RE = /^Insufficient (KRW|USD)\. Have (â‚©[\d,]+|\$[\d,.]+)$/
 
+// Details the screens show as they are, so they need both languages.
+const TRANSLATED_DETAILS = {
+  'Stock not found': 'stock.notFound',
+  'Benchmark data unavailable': 'game.benchmarkUnavailable',
+}
+
 // Known backend detail strings that read as English-only bugs in the Korean
 // UI at high-stakes moments (login/register). Everything else falls back to
 // the raw backend detail so unmapped errors are still surfaced, not hidden.
@@ -48,6 +54,8 @@ function getResponseErrorMessage(data, status, path) {
   if (status === 429 && (path === '/auth/login' || path === '/auth/register')) {
     return i18n.t('auth.rateLimited')
   }
+
+  if (Object.hasOwn(TRANSLATED_DETAILS, detail ?? '')) return i18n.t(TRANSLATED_DETAILS[detail])
 
   if (detail) {
     const needMatch = detail.match(INSUFFICIENT_BALANCE_NEED_RE)

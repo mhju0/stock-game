@@ -19,13 +19,30 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-try:
-    import yfinance as yf
-except Exception:  # yfinance import must never abort app startup
-    yf = None
-
-
 logger = logging.getLogger(__name__)
+
+
+class _LazyYfinance:
+    """yfinance brings in pandas and is a third of the app's import time, which
+    everyone waits for when the host wakes up. It loads on first use instead.
+    Every use below already treats an error as "no data", and that covers a
+    failed import as well."""
+
+    def __getattr__(self, name):
+        import yfinance
+        return getattr(yfinance, name)
+
+
+yf = _LazyYfinance()
+
+
+def preload_market_library() -> None:
+    """Load yfinance off the request path, so the first quote does not pay."""
+    try:
+        import yfinance  # noqa: F401
+    except Exception:
+        logger.exception("Market-data library could not be loaded")
+
 
 PRICE_CACHE_TTL = 300
 METADATA_CACHE_TTL = 600
@@ -362,7 +379,7 @@ def fetch_chart_quotes(symbols: list[str]) -> dict[str, dict]:
     quote endpoint need and which Yahoo sometimes refuses to the production host.
     A symbol that fails is retried once and then left out.
     """
-    if yf is None or not symbols:
+    if not symbols:
         return {}
     now = time.time()
     quotes: dict[str, dict] = {}
