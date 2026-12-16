@@ -27,13 +27,37 @@ COMMANDS = historical_commands
 POSITIONS = historical_positions
 MAX_GAMES = 100
 MAX_COMMANDS = 1500
+GUEST_UNUSED_FOR = timedelta(days=30)
+GUEST_PRUNE_BATCH = 50
 
 
 def packed(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
 
 
+def prune_unused_guests(db):
+    """Delete a few old guests that were never claimed and own no game.
+
+    Games reference their guest with ON DELETE CASCADE, and starting a game
+    locks the guest row first. So the rows are locked here, skipping any a
+    player is using, and only then checked for games in a second statement,
+    which sees every game committed before the lock was granted.
+    """
+    cutoff = datetime.now(timezone.utc) - GUEST_UNUSED_FOR
+    owns_game = select(GAMES.c.id).where(GAMES.c.guest_id == historical_guests.c.id).exists()
+    unused = (historical_guests.c.claimed_user_id.is_(None), historical_guests.c.created_at < cutoff, ~owns_game)
+    locked = db.execute(
+        select(historical_guests.c.id).where(*unused).order_by(historical_guests.c.id)
+        .limit(GUEST_PRUNE_BATCH).with_for_update(skip_locked=True, of=historical_guests)
+    ).scalars().all()
+    if locked:
+        db.execute(delete(historical_guests).where(historical_guests.c.id.in_(locked), *unused))
+
+
 def make_guest(db):
+    # Pruning here keeps the table bounded by its own growth, and does nothing
+    # while no window is promoted, because the route refuses before this.
+    prune_unused_guests(db)
     credential = secrets.token_urlsafe(32)
     db.execute(insert(historical_guests).values(credential_digest=guest_credential_digest(credential)))
     db.commit()
