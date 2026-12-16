@@ -103,20 +103,31 @@ def assert_same_marks(db, rows, *, scoped, naive):
     expected_values, expected_previous = original_marks(everything, NOW)
     db.expunge_all()
 
-    loaded = []
+    loaded, statements = [], []
 
-    def record(target, _context):
+    def record_row(target, _context):
         loaded.append(target)
 
-    event.listen(PortfolioSnapshot, "load", record)
+    def record_statement(_conn, _cursor, statement, *_rest):
+        statements.append(statement)
+
+    engine = db.get_bind()
+    event.listen(PortfolioSnapshot, "load", record_row)
+    event.listen(engine, "before_cursor_execute", record_statement)
     try:
         values, previous = _account_snapshot_marks(snapshots_query(db, user_id, scope), NOW)
     finally:
-        event.remove(PortfolioSnapshot, "load", record)
+        event.remove(PortfolioSnapshot, "load", record_row)
+        event.remove(engine, "before_cursor_execute", record_statement)
 
     assert values == expected_values
     assert (previous.id if previous else None) == (expected_previous.id if expected_previous else None)
-    assert len({row.id for row in loaded}) <= 5
+    if expected_previous:
+        assert previous.created_at == expected_previous.created_at
+        assert previous.total_value_krw == expected_previous.total_value_krw
+    # One round trip, whatever the history's length, and no snapshot row loaded whole.
+    assert len(statements) == 1
+    assert loaded == []
 
 
 @pytest.mark.parametrize("naive", [False, True], ids=["aware", "naive"])

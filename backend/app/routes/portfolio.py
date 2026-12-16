@@ -2,6 +2,7 @@ import math
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends
+from sqlalchemy import literal, select, union_all
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
@@ -110,30 +111,42 @@ def _display_rate() -> float | None:
         return None
 
 
-def _account_snapshot_marks(scoped, now: datetime) -> tuple[dict[int, float | None], PortfolioSnapshot | None]:
+def _account_snapshot_marks(scoped, now: datetime):
     """The saved values an account summary compares today's total with.
 
     Returns the value 7, 30 and 365 days ago (the first snapshot on or after
     that moment, else the newest one) and the newest snapshot from before
     today (UTC), which only counts once a second snapshot exists. A long
     session holds tens of thousands of hourly snapshots, so each of these is
-    found through the index instead of every row being loaded.
+    found through the index, and all of them in one statement, instead of
+    every row being loaded.
     """
-    oldest_first = scoped.order_by(PortfolioSnapshot.created_at.asc(), PortfolioSnapshot.id.asc())
-    newest_first = scoped.order_by(PortfolioSnapshot.created_at.desc(), PortfolioSnapshot.id.desc())
-    latest = newest_first.first()
+    columns = scoped.with_entities(
+        PortfolioSnapshot.id, PortfolioSnapshot.created_at, PortfolioSnapshot.total_value_krw,
+    )
+    oldest_first = (PortfolioSnapshot.created_at.asc(), PortfolioSnapshot.id.asc())
+    newest_first = (PortfolioSnapshot.created_at.desc(), PortfolioSnapshot.id.desc())
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    def mark(name: str, order, *criteria):
+        picked = columns.filter(*criteria).order_by(*order).limit(1).subquery()
+        return select(literal(name).label("mark"), picked.c.id, picked.c.created_at, picked.c.total_value_krw)
+
+    marks = {row.mark: row for row in scoped.session.execute(union_all(
+        mark("latest", newest_first),
+        mark("oldest", oldest_first),
+        mark("previous", newest_first, PortfolioSnapshot.created_at < today),
+        *(
+            mark(str(days), oldest_first, PortfolioSnapshot.created_at >= now - timedelta(days=days))
+            for days in (7, 30, 365)
+        ),
+    ))}
+    latest = marks.get("latest")
     if latest is None:
         return {7: None, 30: None, 365: None}, None
-
-    def value_at(days_ago: int) -> float:
-        first = oldest_first.filter(PortfolioSnapshot.created_at >= now - timedelta(days=days_ago)).first()
-        return (first or latest).total_value_krw
-
-    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    previous = newest_first.filter(PortfolioSnapshot.created_at < today).first()
-    if previous is not None and previous.id == latest.id and oldest_first.first().id == latest.id:
-        previous = None
-    return {days: value_at(days) for days in (7, 30, 365)}, previous
+    values = {days: (marks.get(str(days)) or latest).total_value_krw for days in (7, 30, 365)}
+    only_one = marks["oldest"].id == latest.id
+    return values, None if only_one else marks.get("previous")
 
 
 def _build_account_response(
