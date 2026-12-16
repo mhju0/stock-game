@@ -1355,10 +1355,8 @@ watchlist add also ask the provider before the lock. A trade takes its
 snapshot after committing, so this is the lock a second write by the same
 account waited on. A snapshot whose rate cannot be fetched fails before the
 lock instead of asking again under it; an ended session is still rejected
-without any quote. During an FX outage an exchange now waits for the provider
-twice, once before and once under the lock, because the read under the lock
-stays the one that answers. Rejected: remembering a failed rate for a short
-time, which delays recovery and belongs with the market-data rules.
+without any quote. Rejected: remembering a failed rate for a short time, which
+delays recovery and belongs with the market-data rules.
 
 **Account summary.** The account routes find their four comparison snapshots
 with indexed lookups instead of loading the whole history. "Before today" is
@@ -1394,3 +1392,34 @@ Not changed, by recommendation: the import-time placeholder password hash
 a default cap on performance history, the session reporting code in
 `routes/game.py`, and the responses that answer 200 with an error body. Each
 needs its own approved phase.
+
+## 2026-12-16 — Approved follow-ups to the engineering audit
+
+The owner approved the open items of the audit follow-up.
+
+**Exchange during an FX outage.** The failure from the lookup before the lock is
+kept and raised where the locked lookup happens, so the provider is asked once
+and a missing or ended session is still reported first. A rate that was fetched
+is still read again under the lock. Rejected: answering 503 before the session
+checks, which would hide why a session cannot exchange.
+
+**Unused historical guests.** Creating a guest deletes up to 50 others that are
+over 30 days old, were never claimed and own no game. It runs after the
+promoted-window check, so nothing is deleted while no window is promoted.
+Rejected: a scheduled job, which the free host does not run reliably.
+
+**Asset caching.** `/assets/*`, whose names carry a content hash, is immutable
+for a year, and the font moved there. `/assets/` is excluded from the SPA
+rewrite so a missing file is a 404 and never the page cached as an asset. Not
+done: subsetting the font. A split measured 678 KB instead of 2,058 KB for
+Korean, but the licence reserves the name Pretendard for unmodified versions, so
+it needs the author's own subset files or another family name.
+
+**Branch protection.** `main` requires a pull request with no approvals, on top
+of the required checks, which already applied to administrators.
+
+**Snapshot frequency.** The hourly snapshot loop first runs an hour after start,
+and the free host sleeps when idle, so production histories grow mostly with
+trades. The 300-snapshot break-even of the account summary is therefore reached
+later than the twelve days stated with that change. It is kept because the cost
+below it is about 2 ms and the time no longer grows with the history.
