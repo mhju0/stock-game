@@ -111,3 +111,31 @@ def test_an_unavailable_rate_is_still_reported(client, auth_headers, traded_sess
     assert response.status_code == 503
     db_session.rollback()
     assert db_session.query(Transaction).filter_by(game_session_id=traded_session.id).count() == 0
+
+
+def test_an_exchange_asks_once_when_the_rate_is_unavailable(client, auth_headers, traded_session):
+    with patch.object(trading_service, "get_exchange_rate", side_effect=ExchangeRateUnavailable()) as rate:
+        response = client.post(
+            f"/game/sessions/{traded_session.id}/trade/exchange",
+            json={"from_currency": "KRW", "to_currency": "USD", "amount": 130_000}, headers=auth_headers,
+        )
+    assert response.status_code == 503
+    assert rate.call_count == 1
+
+
+@pytest.mark.parametrize("ended, expected", [(True, 400), (False, 404)], ids=["ended", "missing"])
+def test_an_outage_does_not_hide_why_a_session_cannot_exchange(
+    client, auth_headers, traded_session, db_session, ended, expected,
+):
+    session_id = traded_session.id
+    if ended:
+        traded_session.status = "completed"
+        db_session.commit()
+    else:
+        session_id += 1000
+    with patch.object(trading_service, "get_exchange_rate", side_effect=ExchangeRateUnavailable()):
+        response = client.post(
+            f"/game/sessions/{session_id}/trade/exchange",
+            json={"from_currency": "KRW", "to_currency": "USD", "amount": 130_000}, headers=auth_headers,
+        )
+    assert response.status_code == expected

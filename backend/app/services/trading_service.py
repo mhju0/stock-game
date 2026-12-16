@@ -17,6 +17,7 @@ from app.services.game_session_service import (
     resolve_session_lifecycle_state,
     sync_legacy_user_balance,
 )
+from app.services.market_data_provider import ExchangeRateUnavailable
 from app.services.snapshot_service import take_session_snapshot, take_snapshot
 from app.services.stock_service import get_stock_info, get_stock_price
 
@@ -659,7 +660,22 @@ def exchange_currency(
     replay = _replay_committed_exchange(*order)
     if replay is not None:
         return replay
-    _warm_quote(get_exchange_rate)
+    # A rate that cannot be fetched is not cached, so asking again under the
+    # account lock would hold it for another provider timeout. The failure is
+    # kept and reported from where the locked lookup happens, after the same
+    # session checks.
+    outage = None
+    try:
+        get_exchange_rate()
+    except ExchangeRateUnavailable as exc:
+        outage = exc
+    except Exception:
+        pass
+
+    def locked_rate() -> float:
+        if outage is not None:
+            raise outage
+        return _exchange_rate()
 
     user = _load_user(db, user_id)
     replay = _replay_committed_exchange(*order)
@@ -671,11 +687,11 @@ def exchange_currency(
     # Preserve the legacy/session initialization order around the remote rate
     # lookup. This matters for nullable migration-era cash fields on failures.
     if session is None:
-        rate = _exchange_rate()
+        rate = locked_rate()
         storage.prepare_exchange_cash()
     else:
         storage.prepare_exchange_cash()
-        rate = _exchange_rate()
+        rate = locked_rate()
 
     storage.ensure_tradeable()
     return _execute_exchange(
