@@ -41,14 +41,27 @@ def contains_watchlist_item(ticker: TickerQuery, db: Session = Depends(get_db), 
     ).first()
     return {"ticker": ticker, "in_watchlist": bool(item)}
 
-@router.post("/add", dependencies=[Depends(enforce_market_data_rate_limit)])
-def add_to_watchlist(ticker: TickerQuery, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    current_user = lock_user_for_mutation(db, current_user.id)
-    ticker = ticker.upper()
-    existing = db.query(Watchlist).filter(
-        Watchlist.user_id == current_user.id,
+def _listed(db: Session, user_id: int, ticker: str) -> Watchlist | None:
+    return db.query(Watchlist).filter(
+        Watchlist.user_id == user_id,
         func.upper(Watchlist.ticker) == ticker
     ).first()
+
+
+@router.post("/add", dependencies=[Depends(enforce_market_data_rate_limit)])
+def add_to_watchlist(ticker: TickerQuery, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    ticker = ticker.upper()
+    # Look the stock up before the account lock: the provider can take seconds
+    # and every other write by the account waits on that lock. The lookup under
+    # the lock still decides the answer, by then from the cache. A ticker that
+    # is already listed is refused under the lock without any lookup.
+    if not _listed(db, current_user.id, ticker):
+        try:
+            get_stock_info(ticker)
+        except Exception:
+            pass
+    current_user = lock_user_for_mutation(db, current_user.id)
+    existing = _listed(db, current_user.id, ticker)
     if existing:
         raise HTTPException(status_code=400, detail="Already in watchlist")
 

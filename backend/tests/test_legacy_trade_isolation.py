@@ -8,7 +8,7 @@ sell an ended game's holdings.
 """
 
 from datetime import datetime, timedelta, timezone
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import pytest
 
@@ -85,8 +85,10 @@ class TestLegacyBuyIsolation:
              patch("app.services.trading_service.get_stock_info", return_value=KRW_INFO):
             buy_stock(db_session, user_id=user.id, ticker="005930.KS", quantity=3)
 
-        rate.assert_called_once()
-        quote.assert_called_once_with("005930.KS")
+        # The snapshot asks once before the account lock and once under it, and
+        # each time prices the ticker once although two holdings share it.
+        assert rate.call_count == 2
+        assert quote.call_args_list == [call("005930.KS"), call("005930.KS")]
         # The ended game's holding must be unchanged...
         db_session.refresh(holding)
         assert holding.quantity == 10

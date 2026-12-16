@@ -1350,6 +1350,22 @@ the order of the expiry re-check. Portfolio reads fetch uncached quotes with at
 most four workers per request. Releasing the database connection before any
 provider call was not done; it is a larger change to every read route.
 
+Later the same day the two remaining callers followed: a snapshot and a
+watchlist add also ask the provider before the lock. A trade takes its
+snapshot after committing, so this is the lock a second write by the same
+account waited on. A snapshot whose rate cannot be fetched fails before the
+lock instead of asking again under it; an ended session is still rejected
+without any quote. During an FX outage an exchange now waits for the provider
+twice, once before and once under the lock, because the read under the lock
+stays the one that answers. Rejected: remembering a failed rate for a short
+time, which delays recovery and belongs with the market-data rules.
+
+**Account summary.** The account routes find their four comparison snapshots
+with indexed lookups instead of loading the whole history. "Before today" is
+compared in UTC in the database, which equals the old behaviour while the
+database time zone is UTC. A default cap on the performance history is still
+not set.
+
 **Startup work.** The API no longer downloads the legacy top-30 lists at start
 or every six hours. `/market/top30` keeps its on-request refresh and 12-hour
 cache. Rejected: deleting the route, which is kept for client compatibility.

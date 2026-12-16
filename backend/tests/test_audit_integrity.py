@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import call, patch
 import pandas as pd
 import pytest
 from sqlalchemy import update
@@ -166,7 +166,9 @@ def test_mixed_case_watchlist_uses_same_item(stock_info, client, auth_headers, d
     assert client.post('/watchlist/add?ticker=aapl', headers=auth_headers).status_code == 200
     assert client.get('/watchlist/contains?ticker=AaPl', headers=auth_headers).json()['in_watchlist'] is True
     assert client.post('/watchlist/add?ticker=AAPL', headers=auth_headers).status_code == 400
-    stock_info.assert_called_once_with("AAPL")
+    # The first add looks the stock up before the account lock and again under
+    # it; the refused duplicate makes no lookup.
+    assert stock_info.call_args_list == [call("AAPL"), call("AAPL")]
     assert client.delete('/watchlist/remove/aApL', headers=auth_headers).status_code == 200
 
 

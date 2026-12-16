@@ -2,7 +2,7 @@ import logging
 import math
 
 from sqlalchemy.orm import Session
-from app.models import User, Holding, PortfolioSnapshot
+from app.models import GameSession, User, Holding, PortfolioSnapshot
 from app.services.exchange_service import get_exchange_rate
 from app.services.game_session_service import (
     ensure_session_cash_initialized,
@@ -70,6 +70,25 @@ def _take_legacy_user_snapshot(db: Session, user: User) -> PortfolioSnapshot:
     )
 
 
+def _warm_quotes(db: Session, user_id: int, game_session_id: int | None = None) -> None:
+    """Fetch the rate and prices a snapshot needs before the account lock is taken.
+
+    The provider can take seconds, and every other write by the account waits
+    on that lock. The values are discarded: the reads under the lock still
+    decide the snapshot, now usually from the cache. A rate that cannot be
+    fetched is raised from here, since the snapshot cannot be valued without
+    it and asking again under the lock would only hold the lock for another
+    provider timeout. Without a session id this covers every holding of the
+    user, which is what a legacy snapshot values.
+    """
+    query = db.query(Holding.ticker).filter(Holding.user_id == user_id)
+    if game_session_id is not None:
+        query = query.filter(Holding.game_session_id == game_session_id)
+    tickers = [ticker for (ticker,) in query.distinct()]
+    get_exchange_rate()
+    get_prices_for_tickers(tickers)
+
+
 def take_session_snapshot(db: Session, user_id: int, game_session_id: int) -> PortfolioSnapshot:
     """Create a portfolio snapshot for one game session.
 
@@ -77,6 +96,17 @@ def take_session_snapshot(db: Session, user_id: int, game_session_id: int) -> Po
     GameSession.cash_* is still null. Holdings are scoped by both user_id and
     game_session_id so multiple game sessions cannot bleed into each other.
     """
+    # An ended or missing session is rejected under the lock without any quote,
+    # so only a session that looks active is worth warming.
+    session = db.query(GameSession).filter(
+        GameSession.id == game_session_id, GameSession.user_id == user_id
+    ).first()
+    if session is not None and resolve_session_lifecycle_state(session) == "active":
+        _warm_quotes(db, user_id, game_session_id)
+    return _take_locked_session_snapshot(db, user_id, game_session_id)
+
+
+def _take_locked_session_snapshot(db: Session, user_id: int, game_session_id: int) -> PortfolioSnapshot:
     user = lock_user_for_mutation(db, user_id)
     session = get_owned_session(db, user, game_session_id, for_update=True)
     if resolve_session_lifecycle_state(session) != "active":
@@ -115,6 +145,7 @@ def take_snapshot(db: Session, user_id: int) -> PortfolioSnapshot:
     paths have created unscoped holdings, it preserves the legacy user-level
     snapshot behavior for compatibility.
     """
+    _warm_quotes(db, user_id)
     user = lock_user_for_mutation(db, user_id)
     session = get_current_session(db, user)
     game_session_id = resolve_legacy_preferred_session_id(
@@ -124,11 +155,7 @@ def take_snapshot(db: Session, user_id: int) -> PortfolioSnapshot:
         (Holding,),
     )
     if game_session_id is not None:
-        return take_session_snapshot(
-            db,
-            user_id=user_id,
-            game_session_id=game_session_id,
-        )
+        return _take_locked_session_snapshot(db, user_id, game_session_id)
 
     return _take_legacy_user_snapshot(db, user)
 
