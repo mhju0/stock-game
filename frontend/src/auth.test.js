@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getCurrentUserId, subscribeToTokenChanges } from './auth'
+import { getCurrentUserId, getDemoMode, subscribeToTokenChanges } from './auth'
 
 function token(payload) {
   return `${btoa('{}')}.${btoa(JSON.stringify(payload))}.test`
@@ -33,5 +33,28 @@ describe('client authentication lifecycle', () => {
     unsubscribe()
     window.dispatchEvent(new StorageEvent('storage', { key: 'stockGameToken', oldValue: 'old-account-token', newValue }))
     expect(reload).toHaveBeenCalledOnce()
+  })
+})
+
+describe('demo mode', () => {
+  it('is off without a token, for other accounts and for an unreadable token', () => {
+    vi.stubGlobal('localStorage', { getItem: () => null })
+    expect(getDemoMode()).toBeNull()
+    expect(getDemoMode(token({ username: 'player', demo_owner_id: 3 }))).toBeNull()
+    expect(getDemoMode('not-a-token')).toBeNull()
+  })
+
+  it('is read-only for the demo account unless the token names its owner', () => {
+    expect(getDemoMode(token({ username: 'demo' }))).toBe('read-only')
+    expect(getDemoMode(token({ username: 'demo', demo_owner_id: 3 }))).toBe('maintainer')
+  })
+
+  it.each([0, -1, 1.5, '3', null, 2 ** 53])('treats owner id %s as read-only', (ownerId) => {
+    expect(getDemoMode(token({ username: 'demo', demo_owner_id: ownerId }))).toBe('read-only')
+  })
+
+  it('reads the stored token by default', () => {
+    vi.stubGlobal('localStorage', { getItem: () => token({ username: 'demo' }) })
+    expect(getDemoMode()).toBe('read-only')
   })
 })
