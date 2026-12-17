@@ -423,7 +423,7 @@ function Analytics() {
               gap: 10,
             }}>
               {sortedStocks.map(s => {
-                const fmt = v => s.currency === 'KRW' ? `₩${Math.round(Number(v) || 0).toLocaleString()}` : formatMoney(Number(v) || 0, 'USD')
+                const fmt = v => formatMoney(v, s.currency)
                 const isPositive = s.unrealized_pnl >= 0
                 const name = getStockName(s.ticker, s.name, i18n.language)
                 const allocPct = ((s.total_value_krw / (totalStockValueKRW || 1)) * 100).toFixed(1)
@@ -473,7 +473,7 @@ function Analytics() {
           ) : (
             <div>
               {sortedStocks.map(s => {
-                const fmt = v => s.currency === 'KRW' ? `₩${Math.round(Number(v) || 0).toLocaleString()}` : formatMoney(Number(v) || 0, 'USD')
+                const fmt = v => formatMoney(v, s.currency)
                 const isPositive = s.unrealized_pnl >= 0
                 const name = getStockName(s.ticker, s.name, i18n.language)
                 const allocPct = ((s.total_value_krw / (totalStockValueKRW || 1)) * 100).toFixed(1)

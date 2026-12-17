@@ -638,6 +638,22 @@ test('keeps the legacy trade dialog scrollable in a short desktop viewport', asy
   await expectViewportDialog(page.getByRole('dialog'))
 })
 
+test('Analytics puts the minus before the won sign in both holding views', async ({ page }) => {
+  await seedAuthenticatedUser(page)
+  await page.route('**/game/sessions/101/analytics/by-stock', route => route.fulfill({
+    json: [{
+      ticker: '005930.KS', name: 'Samsung Electronics', market: 'KR', currency: 'KRW',
+      quantity: 10, avg_price: 110_000, current_price: 99_000, total_value: 990_000,
+      total_value_krw: 990_000, unrealized_pnl: -110_000, unrealized_pnl_pct: -10,
+    }],
+  }))
+  await page.goto('/games/101/analytics')
+  const holding = page.getByRole('button', { name: '005930.KS' })
+  await expect(holding).toContainText('-10% (-₩110,000)')
+  await page.getByRole('button', { name: 'Grid', exact: true }).click()
+  await expect(holding.getByText('-₩110,000', { exact: true })).toBeVisible()
+})
+
 test('shows complete Portfolio loss amounts at 375px', async ({ page }) => {
   await seedAuthenticatedUser(page)
   await page.route('**/game/sessions/101/portfolio/holdings', (route) => route.fulfill({
