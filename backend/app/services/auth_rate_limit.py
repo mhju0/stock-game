@@ -8,7 +8,9 @@ the worker process restarts, including deploys and routine worker recycling.
 
 from __future__ import annotations
 
+import os
 from collections import OrderedDict, deque
+from ipaddress import IPv6Address, ip_address
 from math import ceil
 from threading import Lock
 from time import monotonic
@@ -71,11 +73,22 @@ auth_rate_limiter = InMemoryWindowRateLimiter()
 
 
 def client_address(request) -> str:
-    """The address a request is billed to.
+    """Resolve one rate-limit key according to the deployment's ingress policy."""
+    # Enable only where all inbound traffic must pass through Cloudflare.
+    # Disable before permitting direct or private-network callers.
+    if os.getenv("TRUST_CLOUDFLARE_CLIENT_IP", "").lower() == "true":
+        values = request.headers.getlist("cf-connecting-ip")
+        if len(values) != 1 or "%" in values[0]:
+            return "unknown"
+        try:
+            address = ip_address(values[0].strip())
+        except ValueError:
+            return "unknown"
+        if isinstance(address, IPv6Address) and address.ipv4_mapped:
+            return str(address.ipv4_mapped)
+        return str(address)
 
-    A client can send its own X-Forwarded-For and the platform proxy appends the
-    real peer to it, so only the rightmost entry is beyond the client's control.
-    """
+    # Compatibility for proxies that append their peer to the forwarded chain.
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
         hops = [hop.strip() for hop in forwarded.split(",") if hop.strip()]
