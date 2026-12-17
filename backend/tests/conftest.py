@@ -29,7 +29,9 @@ def clear_history_cache():
 
 
 @pytest.fixture(autouse=True)
-def reset_rate_limiters():
+def reset_rate_limiters(monkeypatch):
+    # Each test opts in to its own ingress policy, independent of the host.
+    monkeypatch.delenv("TRUST_CLOUDFLARE_CLIENT_IP", raising=False)
     for limiter in (auth_rate_limiter, market_data_rate_limiter, trade_rate_limiter):
         limiter.reset()
     yield
