@@ -25,6 +25,7 @@ Python 3.11, Node 22.13+ (Node 24 in CI and Vercel).
 `--fast`: unit tests and lint only (no build, e2e, PostgreSQL). Full backend needs `AUDIT_POSTGRES_URL` (disposable DB `stock_game_audit` on 127.0.0.1). Run backend checks only if backend changed.
 Browser/e2e checks: headless Playwright via `~/.agents/bin/heavy browser -- <cmd>`.
 `main` requires a PR with green `backend`/`frontend` checks.
+Before you commit a change to what the app does or shows, follow `.claude/skills/verify/SKILL.md`: play it on a throwaway database and try to break it.
 
 ## Gotchas
 - Memory: read `.memory/README.md` at session start; update `.memory/handoff.md` before ending. Decisions go in docs/DECISIONS.md.
@@ -37,6 +38,7 @@ Browser/e2e checks: headless Playwright via `~/.agents/bin/heavy browser -- <cmd
 - Keep Procfile and render.yaml aligned (one worker, `MALLOC_ARENA_MAX=2`). Deploy builds need `VITE_API_URL`, allowed in `vercel.json` CSP; CORS uses the sole `FRONTEND_URL`.
 - Security hardening (auth timing, rate limits, TICKER_PATTERN, CORS, /docs gating, pinned deps) must not be loosened without explicit request; see "Hardening in place" in docs/agent-notes.md.
 - Accepted-not-planned items (JWT revocation, RLS, money as floats, etc.): raise them, don't fix silently (docs/DECISIONS.md, 2026-11-14).
+- Read `docs/THREAT_MODEL.md` before you change sign-in, game ownership, trading, stored data, a public route or a deployment setting.
 
 ## Docs
 docs/agent-notes.md (full rules and hardening list), docs/agents/ (issue tracker, triage labels `needs-triage`/`needs-info`/`ready-for-agent`/`ready-for-human`/`wontfix`, domain), `CONTEXT.md` vocabulary. Issues: GitHub `mhju0/stock-game` via `gh`.
