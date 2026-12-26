@@ -60,6 +60,10 @@ lerna-debug.log*
 # Local assistant and agent-workflow configuration
 .claude/*
 !.claude/settings.json
+# Shared with every checkout, including cloud sessions.
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/verify/
 .codex/
 .cursor/
 .continue/
