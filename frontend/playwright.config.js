@@ -6,8 +6,8 @@ const baseURL = `http://127.0.0.1:${port}`
 
 export default defineConfig({
   testDir: './e2e',
-  fullyParallel: false,
-  // Every test mocks the API on its own page, so files can run side by side.
+  // Every test mocks the API on its own page, so all of them can run side by side.
+  fullyParallel: true,
   // Three workers leave a core for the shared dev server on a 4-vCPU runner;
   // a fourth gained only ~4% locally.
   workers: 3,

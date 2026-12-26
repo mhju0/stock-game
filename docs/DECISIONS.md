@@ -1454,3 +1454,24 @@ deployed first, because Vercel and Render deploy separately.
   the screen and needs the owner's word.
 - The three holdings valuations, service-level `HTTPException`, a remembered FX
   failure, the import-time password hash, and paging `/game/history` in SQL.
+
+## 2026-12-26 — Give the accessibility matrix its own CI runner
+
+The `frontend` job took 336 s at the median and 395 s at the 90th percentile over
+its last 30 passing runs, and most of that was browser tests. Splitting the matrix
+into one test per view, so that the three workers finish together, brought one run
+to only 318 s. The runner's processor is the limit.
+
+CI now runs the frontend gate on two runners. One takes the accessibility matrix
+and the other takes every other browser test (`E2E_TESTS` in `scripts/verify.sh`;
+unset, everything runs on one machine as before). Both repeat the unit tests, lint
+and build, about 12 s, so there is still one script to maintain. `frontend` stays
+the required check and passes only when both runners do. Tests in the same file may
+now run side by side, because one file's 45 tests kept a single worker busy. No
+test, page, view, language, theme or axe tag was removed. PR #114 records the time
+of the first run.
+
+Rejected: a fourth worker, which gained about 4% when it was measured for the
+2026-12-13 entry; testing the built app instead of the dev server, which took as
+long; and skipping the 25 s system package step, because it installs fallback fonts
+that the layout tests can see.

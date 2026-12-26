@@ -54,7 +54,13 @@ jobs:
         env:
           PYTHON: python
 
-  frontend:
+  # The browser tests are limited by the runner's processor, so the accessibility
+  # matrix gets a runner of its own. The `frontend` job below is the required check.
+  frontend-part:
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: [accessibility, others]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -90,3 +96,18 @@ jobs:
         run: npx playwright install-deps chromium || true
         timeout-minutes: 10
       - run: ../scripts/check.sh --part frontend
+        env:
+          E2E_TESTS: ${{ matrix.tests }}
+
+  frontend:
+    needs: frontend-part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require both parts to pass
+        env:
+          RESULT: ${{ needs.frontend-part.result }}
+        run: |
+          echo "frontend-part: $RESULT"
+          [ "$RESULT" = success ]

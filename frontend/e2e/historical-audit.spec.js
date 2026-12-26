@@ -15,11 +15,8 @@ const views = [
 ]
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
-// Each test installs its own page-scoped fixture, so the matrix can spread
-// across workers. One test per view keeps each near 13 s, so no worker is left
-// finishing a long one while the others sit idle.
-test.describe.configure({ mode: 'parallel' })
-
+// One test per view keeps each near 13 s, so no worker is left finishing a long
+// one while the others sit idle.
 for (const lang of ['ko', 'en']) {
   for (const theme of ['light', 'dark']) {
     for (const [view, width, height] of views) {
