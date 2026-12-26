@@ -15,23 +15,26 @@ const views = [
 ]
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
-// Each test installs its own page-scoped fixture, so the four ~70 s matrix
-// tests can spread across workers instead of serializing the whole run.
+// Each test installs its own page-scoped fixture, so the matrix can spread
+// across workers. One test per view keeps each near 13 s, so no worker is left
+// finishing a long one while the others sit idle.
 test.describe.configure({ mode: 'parallel' })
 
 for (const lang of ['ko', 'en']) {
   for (const theme of ['light', 'dark']) {
-    test(`historical accessibility matrix: ${lang} ${theme}`, async ({ page }, testInfo) => {
-      test.setTimeout(180_000)
-      await installHistoricalFixture(page, { lang, theme })
-      const errors = []
-      page.on('pageerror', error => errors.push(error.message))
-      for (const [view, width, height] of views) {
+    for (const [view, width, height] of views) {
+      test(`historical accessibility matrix: ${lang} ${theme} ${view}`, async ({ page }, testInfo) => {
+        test.setTimeout(180_000)
+        await installHistoricalFixture(page, { lang, theme })
+        const errors = []
+        page.on('pageerror', error => errors.push(error.message))
         await page.setViewportSize({ width, height })
         for (const [url, label] of routes) {
-          await test.step(`${view}: ${label}`, async () => {
+          await test.step(label, async () => {
             await page.goto(`/time-machine${url}`)
-            await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
+            // toBeVisible() rechecks at growing intervals and often waits half a second too long.
+            const heading = page.getByRole('main').getByRole('heading', { level: 1 })
+            await expect.poll(() => heading.isVisible(), { intervals: [50] }).toBe(true)
             if (view === 'text200') await page.addStyleTag({ content: 'html{font-size:200% !important}' })
             await page.evaluate(() => document.fonts.ready)
             const dimensions = await page.evaluate(() => ({
@@ -47,9 +50,9 @@ for (const lang of ['ko', 'en']) {
             }
           })
         }
-      }
-      expect(errors).toEqual([])
-    })
+        expect(errors).toEqual([])
+      })
+    }
   }
 }
 
