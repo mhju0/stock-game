@@ -31,7 +31,15 @@ if [[ "$CHECK" == all || "$CHECK" == frontend ]]; then
       # This artifact is for local/CI verification. Deployment builds supply their
       # own API URL and must not fall back to localhost.
       VITE_API_URL=http://127.0.0.1:8000 npm run build
-      npm run test:e2e
+      # CI gives each group its own runner, and "others" takes whatever the first two
+      # leave. Without E2E_TESTS, every test runs here.
+      case "${E2E_TESTS:-all}" in
+        all) npm run test:e2e ;;
+        accessibility-ko) npm run test:e2e -- --grep "accessibility matrix: ko" ;;
+        accessibility-en) npm run test:e2e -- --grep "accessibility matrix: en" ;;
+        others) npm run test:e2e -- --grep-invert "accessibility matrix: (ko|en)" ;;
+        *) echo "Unknown E2E_TESTS: $E2E_TESTS" >&2; exit 2 ;;
+      esac
     fi
   )
 fi

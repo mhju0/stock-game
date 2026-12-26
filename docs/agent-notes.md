@@ -90,6 +90,8 @@ tests; a change that needs a test changed is a red flag.
 - `app/services/auth_rate_limit.py`: login charges the per-address ceiling before
   password verification and the per-account budget only on failure, so a third party
   can't lock an owner out. `client_address()` trusts only the rightmost `X-Forwarded-For` hop.
+  With `TRUST_CLOUDFLARE_CLIENT_IP=true` it trusts only `CF-Connecting-IP`; set that only
+  where all traffic must pass through Cloudflare.
 - `app/services/public_rate_limit.py`: market data 120/min per address, trades 60/min per account.
 - `app/schemas.py`: `TICKER_PATTERN` bounds anything interpolated into a Yahoo URL;
   trade quantity is an int in `1 … MAX_TRADE_QUANTITY`; money fields set `allow_inf_nan=False`.
