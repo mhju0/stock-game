@@ -54,13 +54,13 @@ jobs:
         env:
           PYTHON: python
 
-  # The browser tests are limited by the runner's processor, so the accessibility
-  # matrix gets a runner of its own. The `frontend` job below is the required check.
+  # The browser tests are limited by the runner's processor, so three runners share
+  # them. The `frontend` job below is the required check.
   frontend-part:
     strategy:
       fail-fast: false
       matrix:
-        tests: [accessibility, others]
+        tests: [accessibility-ko, accessibility-en, others]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -105,7 +105,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Require both parts to pass
+      - name: Require every part to pass
         env:
           RESULT: ${{ needs.frontend-part.result }}
         run: |
