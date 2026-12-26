@@ -95,6 +95,22 @@ for (const flow of ['login', 'register', 'demo maintenance']) {
   })
 }
 
+for (const [width, height] of [[390, 844], [1440, 900]]) {
+  test(`opens the first-visit guide in the middle of a ${width}px screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.route('**/historical-games/windows', route => route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      json: { windows: [] },
+    }))
+    await page.goto('/time-machine')
+    const guide = page.getByRole('dialog', { name: 'How to play' })
+    await expect(guide).toBeVisible()
+    const box = await guide.boundingBox()
+    expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThanOrEqual(1)
+    expect(Math.abs(box.y + box.height / 2 - height / 2)).toBeLessThanOrEqual(1)
+  })
+}
+
 test('keeps keyboard focus visible when sign-in feedback arrives elsewhere', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 400 })
   await page.addInitScript(() => localStorage.setItem('lang', 'en'))

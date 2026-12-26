@@ -262,6 +262,7 @@ a.tm-row:hover, a.tm-era-row:hover { background: var(--tm-muted-panel); }
 .tm-dialog {
   width: min(calc(100% - 1.5rem), 34rem);
   max-height: calc(100dvh - 1.5rem);
+  margin: auto; /* The reset in App.css removes the browser's own centering. */
   overflow-y: auto;
   padding: 1.15rem;
   border: 1px solid var(--tm-control);
