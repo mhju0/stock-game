@@ -19,9 +19,9 @@ obligation to keep a deployed, publicly linked demo alive and honest.
 
 **Continuous, event-driven:**
 
-1. **Keep the gates green.** Any change to `main` must pass, in full: backend
-   pytest (278) + `compileall`, frontend vitest (36) + Playwright (7) + build +
-   lint + navigation smoke, `./scripts/regression-smoke.sh`, `git diff --check`.
+1. **Keep the gates green.** Any change to `main` must pass, in full:
+   `scripts/check.sh` (backend pytest and `compileall`; frontend vitest, lint,
+   build and Playwright; `git diff --check`) and `./scripts/regression-smoke.sh`.
    Check exit statuses, not output tails.
 2. **Triage weekly Dependabot minor/patch PRs** for npm, pip, and GitHub Actions.
    Majors are not opened automatically by design (DECISIONS D-22).
@@ -75,8 +75,9 @@ Each of these needs a **separately approved project phase** before any code move
 They are listed because they are known and real, not because they are scheduled.
 
 - **Auth phase** — token revocation, a logout endpoint, a password-change flow.
-  Would also be the natural home for `/auth/me` and a real client-side token
-  validity check.
+  Accepted, not planned, on 2026-11-14 (`docs/DECISIONS.md`); reopens before any
+  feature that stores personal data or real value. Would also be the natural home
+  for `/auth/me` and a real client-side token validity check.
 - **Money representation** — integer minor units or `Numeric` instead of binary
   floats, to remove sub-won drift across long trade chains. Accepted as is on
   2026-11-14 (`docs/DECISIONS.md`); reopens on a verified rounding defect or a
@@ -97,9 +98,11 @@ They are listed because they are known and real, not because they are scheduled.
   from live prices; the result page uses saved evidence. Unifying those payloads
   requires explicit tests for missing snapshots, cash-only USD games, and unavailable
   values in every consumer; this audit preserves the existing valuation contract.
-- **Cold market-data latency and hourly snapshot batching.** Unique ticker lookups
-  are still serial; cross-request cache misses can duplicate upstream work. Measure
-  cold requests before introducing bounded concurrency or more cache synchronization.
+- **Cold market-data latency and hourly snapshot batching.** Since 2026-12-16 a
+  portfolio read fetches uncached quotes with up to four workers. The hourly
+  snapshot still takes accounts one at a time, and cache misses in separate
+  requests can duplicate upstream work. Measure cold requests before adding more
+  concurrency or cache synchronization.
 
 ---
 
@@ -109,7 +112,7 @@ Cannot be moved forward from the repository alone.
 
 | Item | Blocked on |
 |---|---|
-| Supabase `FORCE ROW LEVEL SECURITY` + per-table policies | Live database access. `[Unknown]` — the current role and policy state has never been queried (`\du`, `SELECT * FROM pg_policies`). |
+| Supabase `FORCE ROW LEVEL SECURITY` + per-table policies | No longer blocked. Decided 2026-11-14 (`docs/DECISIONS.md`) after a catalog query: RLS stays on with no policies, and `FORCE` is not set. |
 | Legacy Portfolio retirement and migration phase 2 | Knowing whether any `game_session_id IS NULL` rows still exist in production. `[Unknown]`. If none do, most of the compatibility layer can simply be deleted. |
 | Money → integer minor units | An approved production migration with a backup, on a schema that is currently declared aligned. |
 | Confirming `ENABLE_DEV_TOOLS` is unset on Render | Dashboard access. `[Unknown]` from the repo. If it were ever true, every authenticated user gets unlimited funds and snapshot rewriting via `/admin`. |
@@ -126,10 +129,10 @@ but do it knowing it was already considered, and why it lost.
   client decodes the JWT locally instead. `[Conversation]`
 - **"GAP #2 rename"** — named in the same 2026-07-02 plan; what was to be renamed
   was never recorded and cannot be recovered. `[Conversation]` `UNKNOWN`.
-- **Decomposing the large modules** — `routes/game.py` (756; split on 2026-12-16), `pages/Games.jsx`
-  (847), `Analytics.jsx` (562), `Game.jsx` (554), `TradeModal.jsx` (462),
-  `App.css` (2,889). Declined because tests are coupled to import paths and the
-  churn buys no user-visible value.
+- **Decomposing the large modules** — `pages/Games.jsx`, `Analytics.jsx`,
+  `Game.jsx`, `TradeModal.jsx` and `App.css`. Declined because tests are coupled
+  to import paths and the churn buys no user-visible value. `routes/game.py` was
+  split on 2026-12-16.
 - **Moving derivation logic out of the route layer into services** — same reason;
   would cascade through `conftest.py`.
 - **Normalizing the response envelope and status codes** — touches every frontend
