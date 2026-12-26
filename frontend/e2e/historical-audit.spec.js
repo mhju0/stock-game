@@ -98,6 +98,8 @@ test('a large historical quote leaves room for the security and share count', as
   await page.addStyleTag({ content: 'html{font-size:200% !important}' })
   const rows = page.locator('.tm-row')
   await expect(rows).toHaveCount(2)
+  // The two boxes are read one after the other, so the web font must not arrive between them.
+  await page.evaluate(() => document.fonts.ready)
   for (const row of await rows.all()) {
     const identity = await row.locator(':scope > span').first().boundingBox()
     const value = await row.locator(':scope > span').last().boundingBox()
