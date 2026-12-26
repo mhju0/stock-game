@@ -1468,10 +1468,11 @@ everything runs on one machine as before). All three repeat the unit tests, lint
 and build, about 12 s, so there is still one script to maintain. `frontend` stays
 the required check and passes only when all three do. Tests in the same file may
 now run side by side, because one file's 45 tests kept a single worker busy. No
-test, page, view, language, theme or axe tag was removed. PR #114 records the times.
+test, page, view, language, theme or axe tag was removed. PR #114 lists the times of
+whole CI runs: 342 s with one frontend runner, 269 s with two and 190 s with three.
 
 Rejected: two runners, because the matrix takes about twice as long as everything
-else and that runner alone took 254 s; a fourth worker, which gained about 4% when
-it was measured for the 2026-12-13 entry; testing the built app instead of the dev
-server, which took as long; and skipping the 25 s system package step, because it
-installs fallback fonts that the layout tests can see.
+else and that runner alone took 254 s; a fourth worker, which gained only about 4%
+locally (`frontend/playwright.config.js`); testing the built app instead of the dev
+server, which took as long; and skipping the system package step (9 to 42 s), because
+it installs fallback fonts that the layout tests can see.
