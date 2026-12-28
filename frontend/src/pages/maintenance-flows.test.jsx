@@ -20,7 +20,7 @@ import Games from './Games'
 const state = vi.hoisted(() => ({
   account: {}, holdings: [], transactions: [], watchlist: [], performance: {}, realized: {},
   lifecycle: {}, session: {}, sessions: [], translation: null, accountError: null, holdingsError: null,
-  toggle: vi.fn(), trade: vi.fn(), create: vi.fn(),
+  toggle: vi.fn(), trade: vi.fn(),
 }))
 const translate = vi.hoisted(() => (key) => key)
 const query = (data, error = null) => ({ data, error, refetch: vi.fn(), isLoading: false, isFetching: false, isError: Boolean(error) })
@@ -48,7 +48,6 @@ vi.mock('../query/queries', () => ({
   useWatchlistToggleMutation: () => ({ mutateAsync: state.toggle }),
   useTradeMutation: () => ({ mutateAsync: state.trade }),
   useSessionListQuery: () => query({ sessions: state.sessions }),
-  useCreateSessionMutation: () => ({ mutateAsync: state.create }),
   useUpdateSessionMutation: () => ({ mutateAsync: vi.fn() }),
   useDeleteSessionMutation: () => ({ mutateAsync: vi.fn() }),
 }))
@@ -433,7 +432,6 @@ describe('maintenance flow regressions', () => {
     renderPage(Games)
     const link = screen.getByRole('link', { name: 'games.create' })
     expect(link.getAttribute('href')).toBe('/time-machine/new')
-    expect(state.create).not.toHaveBeenCalled()
   })
 
   it.each([['Portfolio', Portfolio], ['Dashboard', Dashboard], ['Analytics', Analytics]])('offers only supported working holding sorts in %s', (_name, Page) => {

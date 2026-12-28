@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiRequestError, apiFetchOrThrow } from '../api'
 import {
   sessionQueryKeys,
-  useCreateSessionMutation,
   useDeleteSessionMutation,
   useAccountQuery,
   useAnalyticsBySectorQuery,
@@ -494,38 +493,6 @@ describe('session data queries', () => {
     expect(queryClient.getQueryData(sessionQueryKeys.list(7, true))).toEqual({
       sessions: [archivedSession],
     })
-  })
-
-  it('seeds Session detail and refreshes lists after Session creation', async () => {
-    const createdSession = { id: 43, title: 'Fresh start', status: 'active' }
-    apiFetchOrThrow.mockResolvedValue({ status: 'success', session: createdSession })
-    const queryClient = createQueryClient()
-    const listKey = sessionQueryKeys.list(7, true)
-    queryClient.setQueryData(listKey, { sessions: [] })
-
-    const { result } = renderHook(
-      () => useCreateSessionMutation(7),
-      { wrapper: createWrapper(queryClient) },
-    )
-    const payload = {
-      title: 'Fresh start',
-      starting_balance_krw: 10_000_000,
-      duration_days: 30,
-    }
-
-    await act(async () => {
-      await result.current.mutateAsync(payload)
-    })
-
-    expect(apiFetchOrThrow).toHaveBeenCalledWith('/game/sessions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    })
-    expect(queryClient.getQueryData(sessionQueryKeys.detail(7, 43))).toEqual({
-      session: createdSession,
-    })
-    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true)
   })
 
   it('removes only the deleted Game Session from client state', async () => {

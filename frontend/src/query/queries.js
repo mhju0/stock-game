@@ -278,23 +278,6 @@ export function useWatchlistToggleMutation(userId) {
   })
 }
 
-export function useCreateSessionMutation(userId) {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: (payload) => jsonRequest('/game/sessions', 'POST', payload),
-    onSuccess: (data) => {
-      if (data?.session?.id != null) {
-        queryClient.setQueryData(
-          sessionQueryKeys.detail(userId, data.session.id),
-          { session: data.session },
-        )
-      }
-      queryClient.invalidateQueries({ queryKey: sessionQueryKeys.lists(userId) })
-    },
-  })
-}
-
 export function useUpdateSessionMutation(userId) {
   const queryClient = useQueryClient()
 
