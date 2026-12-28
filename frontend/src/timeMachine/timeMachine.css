@@ -1,6 +1,5 @@
 .time-machine {
   --tm-tabs-height: 4.25rem;
-  --tm-clock-height: 7rem;
   display: grid;
   grid-template-columns: 15rem minmax(0, 1fr);
   min-height: 100dvh;
