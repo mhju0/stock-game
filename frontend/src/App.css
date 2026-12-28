@@ -2,12 +2,9 @@
 
 /* Workspace aliases for the shared Stock Time Machine theme. */
 :root {
-  --bg-primary: var(--tm-bg);
   --bg-secondary: var(--tm-bg);
-  --bg-tertiary: var(--tm-panel);
   --glass: var(--tm-panel);
   --glass-hover: var(--tm-muted-panel);
-  --glass-elevated: var(--tm-panel);
   --glass-border: var(--tm-line);
   --glass-border-hover: var(--tm-control);
   --surface-solid: var(--tm-chrome);
@@ -21,7 +18,6 @@
   --text-tertiary: var(--tm-dim);
   --control-border: var(--tm-control);
   --card-bg: var(--tm-panel);
-  --hover-bg: var(--tm-muted-panel);
   --border: var(--tm-line);
   --border-light: var(--tm-line);
   --accent: var(--tm-ink);
@@ -35,7 +31,6 @@
   --danger-bg: color-mix(in srgb, var(--danger) 9%, var(--surface-panel));
   --danger-border: color-mix(in srgb, var(--danger) 35%, var(--border));
   --success: var(--tm-success);
-  --success-bg: color-mix(in srgb, var(--success) 9%, var(--surface-panel));
   --buy: var(--tm-buy);
   --sell: var(--tm-sell);
   --buy-bg: color-mix(in srgb, var(--buy) 10%, var(--surface-panel));
